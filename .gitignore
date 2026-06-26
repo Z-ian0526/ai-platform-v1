@@ -93,3 +93,10 @@ _upstream_RuoYi-Vue/
 
 # Docker image archives (too large, can be rebuilt)
 *.tar
+
+# Large test model files (exceed GitHub file size limit)
+
+# Large test/dataset files (exceed GitHub file size limit)
+测试文件/model/image-classifier/model_quantized.onnx
+测试文件/model/image-classifier-deploy.zip
+测试文件/dataset/zip/mnist_png.tar.gz
