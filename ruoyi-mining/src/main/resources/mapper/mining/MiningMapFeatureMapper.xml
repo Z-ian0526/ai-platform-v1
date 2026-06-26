@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ruoyi.mining.mapper.MiningMapFeatureMapper">
+
+    <resultMap type="MiningMapFeature" id="MiningMapFeatureResult">
+        <id property="id" column="id" />
+        <result property="layerType" column="layer_type" />
+        <result property="geometryJson" column="geometry_json" />
+        <result property="propertiesJson" column="properties_json" />
+        <result property="sceneCode" column="scene_code" />
+        <result property="createdTime" column="created_time" />
+        <result property="updatedTime" column="updated_time" />
+    </resultMap>
+
+    <sql id="selectMiningMapFeatureVo">
+        select id, layer_type, geometry_json, properties_json, scene_code, created_time, updated_time
+        from mining_map_feature
+    </sql>
+
+    <select id="selectMiningMapFeatureList" parameterType="MiningMapFeature" resultMap="MiningMapFeatureResult">
+        <include refid="selectMiningMapFeatureVo"/>
+        <where>
+            <if test="layerType != null and layerType != ''">
+                AND layer_type = #{layerType}
+            </if>
+            <if test="sceneCode != null and sceneCode != ''">
+                AND scene_code = #{sceneCode}
+            </if>
+        </where>
+        order by id desc
+    </select>
+
+    <select id="selectMiningMapFeatureById" parameterType="Long" resultMap="MiningMapFeatureResult">
+        <include refid="selectMiningMapFeatureVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertMiningMapFeature"
+            parameterType="MiningMapFeature"
+            useGeneratedKeys="true"
+            keyProperty="id">
+        insert into mining_map_feature(
+            layer_type, geometry_json, properties_json, scene_code, created_time, updated_time
+        )
+        values(
+            #{layerType}, #{geometryJson}, #{propertiesJson}, #{sceneCode},
+            current_timestamp, current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningMapFeature" parameterType="MiningMapFeature">
+        update mining_map_feature
+        <set>
+            <if test="layerType != null">layer_type = #{layerType},</if>
+            <if test="geometryJson != null">geometry_json = #{geometryJson},</if>
+            <if test="propertiesJson != null">properties_json = #{propertiesJson},</if>
+            <if test="sceneCode != null">scene_code = #{sceneCode},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteMiningMapFeatureById" parameterType="Long">
+        delete from mining_map_feature where id = #{id}
+    </delete>
+
+</mapper>

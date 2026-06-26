@@ -1,0 +1,23 @@
+{
+  "manifestVersion": "1.0",
+  "model": {
+    "name": "onnx-model-zoo-mnist-8",
+    "version": "8",
+    "type": "onnx",
+    "framework": "ONNX Runtime",
+    "description": "ONNX Model Zoo MNIST handwritten digit classifier"
+  },
+  "runtime": {
+    "python": "3.11",
+    "entrypoint": "uvicorn app:app --host 0.0.0.0 --port 8000",
+    "port": 8000,
+    "healthCheckPath": "/health",
+    "predictPath": "/predict"
+  },
+  "source": {
+    "repository": "https://github.com/onnx/models",
+    "path": "validated/vision/classification/mnist/model/mnist-8.onnx",
+    "sha256": "2f06e72de813a8635c9bc0397ac447a601bdbfa7df4bebc278723b958831c9bf",
+    "license": "Apache-2.0"
+  }
+}

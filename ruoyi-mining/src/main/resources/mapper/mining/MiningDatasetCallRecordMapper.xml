@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningDatasetCallRecordMapper">
+    <resultMap type="MiningDatasetCallRecord" id="MiningDatasetCallRecordResult">
+        <id property="id" column="id" />
+        <result property="datasetId" column="dataset_id" />
+        <result property="modelId" column="model_id" />
+        <result property="callerId" column="caller_id" />
+        <result property="callModule" column="call_module" />
+        <result property="status" column="status" />
+        <result property="failReason" column="fail_reason" />
+        <result property="createdTime" column="created_time" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, dataset_id, model_id, caller_id, call_module, status, fail_reason, created_time
+        from mining_dataset_call_record
+    </sql>
+
+    <select id="selectMiningDatasetCallRecordById" parameterType="Long" resultMap="MiningDatasetCallRecordResult">
+        <include refid="selectVo"/> where id = #{id}
+    </select>
+
+    <select id="selectMiningDatasetCallRecordByDatasetId" parameterType="Long" resultMap="MiningDatasetCallRecordResult">
+        <include refid="selectVo"/> where dataset_id = #{datasetId} order by created_time desc
+    </select>
+
+    <insert id="insertMiningDatasetCallRecord" parameterType="MiningDatasetCallRecord" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_dataset_call_record(dataset_id, model_id, caller_id, call_module, status, fail_reason, created_time)
+        values(#{datasetId}, #{modelId}, #{callerId}, #{callModule}, #{status}, #{failReason}, current_timestamp)
+    </insert>
+</mapper>

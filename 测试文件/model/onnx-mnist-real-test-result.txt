@@ -1,0 +1,5 @@
+modelId=15
+serviceUrl=http://localhost:18015
+apiUrl=http://localhost:18015/predict
+health=ok
+platformApiTest=SUCCESS

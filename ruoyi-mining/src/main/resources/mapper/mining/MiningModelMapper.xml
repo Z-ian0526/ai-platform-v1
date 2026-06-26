@@ -1,0 +1,207 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ruoyi.mining.mapper.MiningModelMapper">
+
+    <resultMap type="MiningModel" id="MiningModelResult">
+        <id property="id" column="id" />
+        <result property="modelName" column="model_name" />
+        <result property="modelType" column="model_type" />
+        <result property="owner" column="owner" />
+        <result property="status" column="status" />
+        <result property="visibility" column="visibility" />
+        <result property="currentVersionId" column="current_version_id" />
+        <result property="description" column="description" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateBy" column="updated_by" />
+        <result property="updateTime" column="updated_time" />
+
+        <result property="versionNo" column="version_no" />
+        <result property="imageFullName" column="image_full_name" />
+        <result property="imageStatus" column="image_status" />
+        <result property="deployStatus" column="deploy_status" />
+        <result property="deployFailReason" column="deploy_fail_reason" />
+        <result property="serviceUrl" column="service_url" />
+        <result property="apiUrl" column="api_url" />
+    </resultMap>
+
+    <!-- ===================== 查询主SQL ===================== -->
+    <sql id="selectMiningModelVo">
+        select
+            m.id,
+            m.model_name,
+            m.model_type,
+            m.owner,
+            m.status,
+            m.visibility,
+            m.current_version_id,
+            m.description,
+            m.created_by,
+            m.created_time,
+            m.updated_by,
+            m.updated_time,
+
+            mv.version_no,
+
+            mi.registry || '/' || mi.project || '/' || mi.image_name || ':' || mi.tag as image_full_name,
+            mi.status as image_status,
+
+            md.deploy_status as deploy_status,
+            md.fail_reason as deploy_fail_reason,
+            md.service_url as service_url,
+            md.api_url as api_url
+
+        from mining_model m
+
+                 left join mining_model_version mv
+                           on m.current_version_id = mv.id
+
+                 left join lateral (
+            select mi2.registry, mi2.project, mi2.image_name, mi2.tag, mi2.status
+            from mining_model_image mi2
+            where mi2.model_id = m.id
+              and mi2.status != 'DISABLED'
+        order by mi2.id desc
+            limit 1
+            ) mi on true
+
+            left join lateral (
+            select
+            md2.deploy_status,
+            md2.fail_reason,
+            md2.service_url,
+            md2.api_url
+            from mining_model_deploy md2
+            where md2.model_id = m.id
+            order by md2.id desc
+            limit 1
+            ) md on true
+    </sql>
+
+    <!-- ===================== list ===================== -->
+    <select id="selectMiningModelList" parameterType="MiningModel" resultMap="MiningModelResult">
+        <include refid="selectMiningModelVo"/>
+        <where>
+            <if test="modelName != null and modelName != ''">
+                AND m.model_name like concat('%', #{modelName}, '%')
+            </if>
+            <if test="modelType != null and modelType != ''">
+                AND m.model_type = #{modelType}
+            </if>
+            <if test="owner != null and owner != ''">
+                AND m.owner = #{owner}
+            </if>
+            <if test="status != null and status != ''">
+                AND m.status = #{status}
+            </if>
+            <if test="visibility != null and visibility != ''">
+                AND m.visibility = #{visibility}
+            </if>
+            <if test="currentVersionId != null">
+                AND m.current_version_id = #{currentVersionId}
+            </if>
+        </where>
+        order by m.id desc
+    </select>
+
+    <!-- ===================== by id ===================== -->
+    <select id="selectMiningModelById" parameterType="Long" resultMap="MiningModelResult">
+        <include refid="selectMiningModelVo"/>
+        where m.id = #{id}
+    </select>
+
+    <!-- ===================== insert ===================== -->
+    <insert id="insertMiningModel"
+            parameterType="MiningModel"
+            useGeneratedKeys="true"
+            keyProperty="id">
+
+        insert into mining_model(
+            model_name,
+            model_type,
+            owner,
+            status,
+            visibility,
+            current_version_id,
+            description,
+            created_by,
+            created_time,
+            updated_by,
+            updated_time
+        )
+        values(
+                  #{modelName},
+                  #{modelType},
+                  #{owner},
+                  #{status},
+                  #{visibility},
+                  #{currentVersionId},
+                  #{description},
+                  #{createBy},
+                  current_timestamp,
+                  #{updateBy},
+                  current_timestamp
+              )
+    </insert>
+
+    <!-- ===================== update ===================== -->
+    <update id="updateMiningModel" parameterType="MiningModel">
+        update mining_model
+        <set>
+            <if test="modelName != null">model_name = #{modelName},</if>
+            <if test="modelType != null">model_type = #{modelType},</if>
+            <if test="owner != null">owner = #{owner},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="visibility != null">visibility = #{visibility},</if>
+            <if test="currentVersionId != null">current_version_id = #{currentVersionId},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="updateBy != null">updated_by = #{updateBy},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteModelCallLogs" parameterType="Long">
+        delete from mining_model_call_log where model_id = #{modelId}
+    </delete>
+
+    <delete id="deleteModelDeploys" parameterType="Long">
+        delete from mining_model_deploy where model_id = #{modelId}
+    </delete>
+
+    <delete id="deleteModelApiConfigs" parameterType="Long">
+        delete from mining_model_api_config where model_id = #{modelId}
+    </delete>
+
+    <delete id="deleteModelIoTemplates" parameterType="Long">
+        delete from mining_model_io_template where model_id = #{modelId}
+    </delete>
+
+    <delete id="deleteModelBuildTasks" parameterType="Long">
+        delete from mining_model_build_task where model_id = #{modelId}
+    </delete>
+
+    <delete id="deleteModelImages" parameterType="Long">
+        delete from mining_model_image where model_id = #{modelId}
+    </delete>
+
+    <delete id="deleteModelVersions" parameterType="Long">
+        delete from mining_model_version where model_id = #{modelId}
+    </delete>
+
+    <delete id="deleteModelTestRecords" parameterType="Long">
+        delete from mining_model_test_record where model_id = #{modelId}
+    </delete>
+
+    <update id="clearDatasetCallModelReferences" parameterType="Long">
+        update mining_dataset_call_record set model_id = null where model_id = #{modelId}
+    </update>
+
+    <delete id="deleteMiningModelById" parameterType="Long">
+        delete from mining_model where id = #{id}
+    </delete>
+
+</mapper>

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningModelApiConfigMapper">
+    <resultMap type="MiningModelApiConfig" id="ApiConfigResult">
+        <id property="id" column="id" />
+        <result property="modelId" column="model_id" />
+        <result property="versionId" column="version_id" />
+        <result property="serviceBaseUrl" column="service_base_url" />
+        <result property="apiUrl" column="api_url" />
+        <result property="method" column="method" />
+        <result property="authType" column="auth_type" />
+        <result property="requestTemplate" column="cast(request_template as text)" />
+        <result property="responseTemplate" column="cast(response_template as text)" />
+        <result property="timeoutMs" column="timeout_ms" />
+        <result property="retryTimes" column="retry_times" />
+        <result property="status" column="status" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateBy" column="updated_by" />
+        <result property="updateTime" column="updated_time" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, model_id, version_id, service_base_url, api_url, method, auth_type,
+               cast(request_template as text) as request_template,
+               cast(response_template as text) as response_template,
+               timeout_ms, retry_times, status,
+               created_by, created_time, updated_by, updated_time
+        from mining_model_api_config
+    </sql>
+
+    <select id="selectConfigByModelId" parameterType="Long" resultMap="ApiConfigResult">
+        <include refid="selectVo"/> where model_id = #{modelId} limit 1
+    </select>
+
+    <insert id="insertMiningModelApiConfig" parameterType="MiningModelApiConfig" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_model_api_config(model_id, version_id, service_base_url, api_url, method, auth_type,
+            request_template, response_template, timeout_ms, retry_times, status,
+            created_by, created_time, updated_by, updated_time)
+        values(#{modelId}, #{versionId}, #{serviceBaseUrl}, #{apiUrl}, #{method}, #{authType},
+            cast(#{requestTemplate} as jsonb), cast(#{responseTemplate} as jsonb),
+            #{timeoutMs}, #{retryTimes}, #{status},
+            #{createBy}, current_timestamp, #{updateBy}, current_timestamp)
+    </insert>
+
+    <update id="updateMiningModelApiConfig" parameterType="MiningModelApiConfig">
+        update mining_model_api_config
+        <set>
+            <if test="serviceBaseUrl != null">service_base_url = #{serviceBaseUrl},</if>
+            <if test="apiUrl != null">api_url = #{apiUrl},</if>
+            <if test="method != null">method = #{method},</if>
+            <if test="authType != null">auth_type = #{authType},</if>
+            <if test="requestTemplate != null">request_template = cast(#{requestTemplate} as jsonb),</if>
+            <if test="responseTemplate != null">response_template = cast(#{responseTemplate} as jsonb),</if>
+            <if test="timeoutMs != null">timeout_ms = #{timeoutMs},</if>
+            <if test="retryTimes != null">retry_times = #{retryTimes},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">updated_by = #{updateBy},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+</mapper>

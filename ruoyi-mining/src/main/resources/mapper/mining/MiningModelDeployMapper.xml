@@ -1,0 +1,93 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningModelDeployMapper">
+    <resultMap type="MiningModelDeploy" id="DeployResult">
+        <id property="id" column="id" />
+        <result property="modelId" column="model_id" />
+        <result property="versionId" column="version_id" />
+        <result property="imageId" column="image_id" />
+        <result property="targetType" column="target_type" />
+        <result property="targetName" column="target_name" />
+        <result property="namespace" column="namespace" />
+        <result property="instanceId" column="instance_id" />
+        <result property="serviceUrl" column="service_url" />
+        <result property="apiUrl" column="api_url" />
+        <result property="deployStatus" column="deploy_status" />
+        <result property="healthStatus" column="health_status" />
+        <result property="deployLog" column="deploy_log" />
+        <result property="failReason" column="fail_reason" />
+        <result property="containerName" column="container_name" />
+        <result property="hostPort" column="host_port" />
+        <result property="deployedTime" column="deployed_time" />
+        <result property="stoppedTime" column="stopped_time" />
+        <result property="lastHealthCheckTime" column="last_health_check_time" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateBy" column="updated_by" />
+        <result property="updateTime" column="updated_time" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, model_id, version_id, image_id, target_type, target_name,
+               namespace, instance_id, service_url, api_url,
+               deploy_status, health_status, deploy_log, fail_reason,
+               container_name, host_port,
+               deployed_time, stopped_time, last_health_check_time,
+               created_by, created_time, updated_by, updated_time
+        from mining_model_deploy
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="DeployResult">
+        <include refid="selectVo"/> where id = #{id}
+    </select>
+
+    <select id="selectByModelId" parameterType="Long" resultMap="DeployResult">
+        <include refid="selectVo"/> where model_id = #{modelId} order by id desc limit 1
+    </select>
+
+    <select id="selectListByModelId" parameterType="Long" resultMap="DeployResult">
+        <include refid="selectVo"/> where model_id = #{modelId} order by id desc
+    </select>
+
+    <insert id="insertMiningModelDeploy" parameterType="MiningModelDeploy" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_model_deploy(
+            model_id, version_id, image_id, target_type, target_name,
+            namespace, instance_id, service_url, api_url,
+            deploy_status, health_status, deploy_log, fail_reason,
+            container_name, host_port,
+            deployed_time, stopped_time, last_health_check_time,
+            created_by, created_time, updated_time
+        )values(
+            #{modelId}, #{versionId}, #{imageId}, #{targetType}, #{targetName},
+            #{namespace}, #{instanceId}, #{serviceUrl}, #{apiUrl},
+            #{deployStatus}, #{healthStatus}, #{deployLog}, #{failReason},
+            #{containerName}, #{hostPort},
+            #{deployedTime}, #{stoppedTime}, #{lastHealthCheckTime},
+            #{createBy}, current_timestamp, current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningModelDeploy" parameterType="MiningModelDeploy">
+        update mining_model_deploy
+        <set>
+            <if test="targetType != null">target_type = #{targetType},</if>
+            <if test="targetName != null">target_name = #{targetName},</if>
+            <if test="namespace != null">namespace = #{namespace},</if>
+            <if test="instanceId != null">instance_id = #{instanceId},</if>
+            <if test="serviceUrl != null">service_url = #{serviceUrl},</if>
+            <if test="apiUrl != null">api_url = #{apiUrl},</if>
+            <if test="deployStatus != null">deploy_status = #{deployStatus},</if>
+            <if test="healthStatus != null">health_status = #{healthStatus},</if>
+            <if test="deployLog != null">deploy_log = #{deployLog},</if>
+            <if test="failReason != null">fail_reason = #{failReason},</if>
+            <if test="containerName != null">container_name = #{containerName},</if>
+            <if test="hostPort != null">host_port = #{hostPort},</if>
+            <if test="deployedTime != null">deployed_time = #{deployedTime},</if>
+            <if test="stoppedTime != null">stopped_time = #{stoppedTime},</if>
+            <if test="lastHealthCheckTime != null">last_health_check_time = #{lastHealthCheckTime},</if>
+            <if test="updateBy != null">updated_by = #{updateBy},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+</mapper>

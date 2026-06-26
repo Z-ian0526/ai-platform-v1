@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningModelIoTemplateMapper">
+    <resultMap type="MiningModelIoTemplate" id="IoTemplateResult">
+        <id property="id" column="id" />
+        <result property="modelId" column="model_id" />
+        <result property="versionId" column="version_id" />
+        <result property="inputSchema" column="input_schema" />
+        <result property="outputSchema" column="output_schema" />
+        <result property="exampleRequest" column="example_request" />
+        <result property="exampleResponse" column="example_response" />
+        <result property="createdTime" column="created_time" />
+        <result property="updatedTime" column="updated_time" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, model_id, version_id,
+               cast(input_schema as text) as input_schema,
+               cast(output_schema as text) as output_schema,
+               cast(example_request as text) as example_request,
+               cast(example_response as text) as example_response,
+               created_time, updated_time
+        from mining_model_io_template
+    </sql>
+
+    <select id="selectTemplateByModelId" parameterType="Long" resultMap="IoTemplateResult">
+        <include refid="selectVo"/> where model_id = #{modelId} limit 1
+    </select>
+
+    <insert id="insertMiningModelIoTemplate" parameterType="MiningModelIoTemplate" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_model_io_template(model_id, version_id,
+            input_schema, output_schema, example_request, example_response, created_time, updated_time)
+        values(#{modelId}, #{versionId},
+            cast(#{inputSchema} as jsonb), cast(#{outputSchema} as jsonb),
+            cast(#{exampleRequest} as jsonb), cast(#{exampleResponse} as jsonb),
+            current_timestamp, current_timestamp)
+    </insert>
+
+    <update id="updateMiningModelIoTemplate" parameterType="MiningModelIoTemplate">
+        update mining_model_io_template
+        <set>
+            <if test="inputSchema != null">input_schema = cast(#{inputSchema} as jsonb),</if>
+            <if test="outputSchema != null">output_schema = cast(#{outputSchema} as jsonb),</if>
+            <if test="exampleRequest != null">example_request = cast(#{exampleRequest} as jsonb),</if>
+            <if test="exampleResponse != null">example_response = cast(#{exampleResponse} as jsonb),</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+</mapper>

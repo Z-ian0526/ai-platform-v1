@@ -1,0 +1,128 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningModelMapper">
+
+    <resultMap type="MiningModel" id="MiningModelResult">
+        <id property="id" column="id" />
+        <result property="modelName" column="model_name" />
+        <result property="sceneCode" column="scene_code" />
+        <result property="modelType" column="model_type" />
+        <result property="owner" column="owner" />
+        <result property="status" column="status" />
+        <result property="visibility" column="visibility" />
+        <result property="currentVersionId" column="current_version_id" />
+        <result property="description" column="description" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateBy" column="updated_by" />
+        <result property="updateTime" column="updated_time" />
+        <result property="versionNo" column="version_no" />
+        <result property="imageFullName" column="image_full_name" />
+        <result property="imageStatus" column="image_status" />
+        <result property="deployStatus" column="deploy_status" />
+        <result property="deployFailReason" column="deploy_fail_reason" />
+        <result property="serviceUrl" column="service_url" />
+        <result property="apiUrl" column="api_url" />
+    </resultMap>
+
+    <sql id="selectMiningModelVo">
+        select m.id, m.model_name, m.scene_code, m.model_type, m.owner,
+               m.status, m.visibility, m.current_version_id, m.description,
+               m.created_by, m.created_time, m.updated_by, m.updated_time,
+               mv.version_no,
+               mi.registry || '/' || mi.project || '/' || mi.image_name || ':' || mi.tag as image_full_name,
+               mi.status as image_status,
+               coalesce(md.deploy_status, m.deploy_status) as deploy_status,
+               md.fail_reason as deploy_fail_reason,
+               coalesce(md.service_url, m.service_url) as service_url,
+               coalesce(md.api_url, m.api_url) as api_url
+        from mining_model m
+        left join mining_model_version mv on m.current_version_id = mv.id
+        left join lateral (
+            select mi2.registry, mi2.project, mi2.image_name, mi2.tag, mi2.status
+            from mining_model_image mi2
+            where mi2.model_id = m.id and mi2.status != 'DISABLED'
+            order by mi2.id desc limit 1
+        ) mi on true
+        left join lateral (
+            select md2.deploy_status, md2.fail_reason, md2.service_url, md2.api_url
+            from mining_model_deploy md2
+            where md2.model_id = m.id
+            order by md2.id desc limit 1
+        ) md on true
+    </sql>
+
+    <select id="selectMiningModelList" parameterType="MiningModel" resultMap="MiningModelResult">
+        <include refid="selectMiningModelVo"/>
+        <where>
+            <if test="modelName != null and modelName != ''">AND m.model_name like concat('%', #{modelName}, '%')</if>
+            <if test="sceneCode != null and sceneCode != ''">AND m.scene_code = #{sceneCode}</if>
+            <if test="modelType != null and modelType != ''">AND m.model_type = #{modelType}</if>
+            <if test="owner != null and owner != ''">AND m.owner = #{owner}</if>
+            <if test="status != null and status != ''">AND m.status = #{status}</if>
+            <if test="visibility != null and visibility != ''">AND m.visibility = #{visibility}</if>
+            <if test="currentVersionId != null">AND m.current_version_id = #{currentVersionId}</if>
+            <if test="description != null and description != ''">AND m.description = #{description}</if>
+        </where>
+        order by m.id desc
+    </select>
+
+    <select id="selectMiningModelById" parameterType="Long" resultMap="MiningModelResult">
+        <include refid="selectMiningModelVo"/>
+        where m.id = #{id}
+    </select>
+
+    <insert id="insertMiningModel" parameterType="MiningModel" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_model(
+            <if test="modelName != null and modelName != ''">model_name,</if>
+            <if test="sceneCode != null and sceneCode != ''">scene_code,</if>
+            <if test="modelType != null and modelType != ''">model_type,</if>
+            <if test="owner != null and owner != ''">owner,</if>
+            <if test="status != null and status != ''">status,</if>
+            <if test="visibility != null and visibility != ''">visibility,</if>
+            <if test="currentVersionId != null">current_version_id,</if>
+            <if test="description != null and description != ''">description,</if>
+            <if test="createBy != null and createBy != ''">created_by,</if>
+            <if test="createTime != null">created_time,</if>
+            <if test="updateBy != null and updateBy != ''">updated_by,</if>
+            created_time
+        )values(
+            <if test="modelName != null and modelName != ''">#{modelName},</if>
+            <if test="sceneCode != null and sceneCode != ''">#{sceneCode},</if>
+            <if test="modelType != null and modelType != ''">#{modelType},</if>
+            <if test="owner != null and owner != ''">#{owner},</if>
+            <if test="status != null and status != ''">#{status},</if>
+            <if test="visibility != null and visibility != ''">#{visibility},</if>
+            <if test="currentVersionId != null">#{currentVersionId},</if>
+            <if test="description != null and description != ''">#{description},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningModel" parameterType="MiningModel">
+        update mining_model
+        <set>
+            <if test="modelName != null and modelName != ''">model_name = #{modelName},</if>
+            <if test="sceneCode != null and sceneCode != ''">scene_code = #{sceneCode},</if>
+            <if test="modelType != null and modelType != ''">model_type = #{modelType},</if>
+            <if test="owner != null and owner != ''">owner = #{owner},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="visibility != null and visibility != ''">visibility = #{visibility},</if>
+            <if test="currentVersionId != null">current_version_id = #{currentVersionId},</if>
+            <if test="deployStatus != null and deployStatus != ''">deploy_status = #{deployStatus},</if>
+            <if test="serviceUrl != null and serviceUrl != ''">service_url = #{serviceUrl},</if>
+            <if test="apiUrl != null and apiUrl != ''">api_url = #{apiUrl},</if>
+            <if test="description != null and description != ''">description = #{description},</if>
+            <if test="updateBy != null and updateBy != ''">updated_by = #{updateBy},</if>
+            <if test="updateTime != null">updated_time = #{updateTime},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+</mapper>

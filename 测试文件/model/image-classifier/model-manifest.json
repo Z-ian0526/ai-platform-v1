@@ -1,0 +1,23 @@
+{
+  "manifestVersion": "1.0",
+  "model": {
+    "name": "image-classifier-vit-base",
+    "version": "1.0.0",
+    "type": "image-classification",
+    "framework": "ONNX Runtime",
+    "description": "ViT-Base quantized ONNX image classifier — 86M params, Apache 2.0, 1000 ImageNet classes"
+  },
+  "runtime": {
+    "python": "3.11",
+    "entrypoint": "python /app/app.py",
+    "port": 8000,
+    "healthCheckPath": "/health",
+    "predictPath": "/predict"
+  },
+  "source": {
+    "repository": "https://huggingface.co/google/vit-base-patch16-224",
+    "onnxRepository": "https://huggingface.co/Xenova/vit-base-patch16-224",
+    "modelFile": "model_quantized.onnx",
+    "license": "Apache-2.0"
+  }
+}

@@ -1,0 +1,35 @@
+/**
+* I think element-ui's default theme color is too light for long-term use.
+* So I modified the default color and you can modify it to your liking.
+**/
+
+/* theme color */
+$--color-primary: #176b66;
+$--color-success: #2f7d5b;
+$--color-warning: #b77932;
+$--color-danger: #a0534a;
+$--color-info: #7a8381;
+
+$--button-font-weight: 500;
+
+$--color-text-primary: #202625;
+$--color-text-regular: #47504e;
+$--color-text-secondary: #68716f;
+$--background-color-base: #f3f5f3;
+
+$--border-color-base: #cbd2ce;
+$--border-color-light: #dde2df;
+$--border-color-lighter: #e9eeeb;
+
+$--table-border: 1px solid #dde2df;
+
+/* icon font path, required */
+$--font-path: '~element-ui/lib/theme-chalk/fonts';
+
+@import "~element-ui/packages/theme-chalk/src/index";
+
+// the :export directive is the magic sauce for webpack
+// https://www.bluematador.com/blog/how-to-share-variables-between-js-and-sass
+:export {
+  theme: $--color-primary;
+}
