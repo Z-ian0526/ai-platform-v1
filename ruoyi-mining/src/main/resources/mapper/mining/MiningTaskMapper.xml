@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningTaskMapper">
+
+    <resultMap type="MiningTask" id="MiningTaskResult">
+        <id property="id" column="id" />
+        <result property="taskNo" column="task_no" />
+        <result property="taskType" column="task_type" />
+        <result property="bizType" column="biz_type" />
+        <result property="bizId" column="biz_id" />
+        <result property="status" column="status" />
+        <result property="priority" column="priority" />
+        <result property="payload" column="payload" />
+        <result property="result" column="result" />
+        <result property="failReason" column="fail_reason" />
+        <result property="retryCount" column="retry_count" />
+        <result property="streamKey" column="stream_key" />
+        <result property="streamId" column="stream_id" />
+        <result property="workerId" column="worker_id" />
+        <result property="queuedTime" column="queued_time" />
+        <result property="startedTime" column="started_time" />
+        <result property="finishedTime" column="finished_time" />
+        <result property="timeoutAt" column="timeout_at" />
+        <result property="nextRetryTime" column="next_retry_time" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateTime" column="updated_time" />
+    </resultMap>
+
+    <sql id="selectMiningTaskVo">
+        select id, task_no, task_type, biz_type, biz_id, status, priority, cast(payload as text) as payload, cast(result as text) as result, fail_reason, retry_count, stream_key, stream_id, worker_id, queued_time, started_time, finished_time, timeout_at, next_retry_time, created_by, created_time, updated_time from mining_task
+    </sql>
+
+    <select id="selectMiningTaskList" parameterType="MiningTask" resultMap="MiningTaskResult">
+        <include refid="selectMiningTaskVo"/>
+        <where>
+            <if test="taskNo != null and taskNo != ''">AND task_no like concat('%', #{taskNo}, '%')</if>
+            <if test="taskType != null and taskType != ''">AND task_type = #{taskType}</if>
+            <if test="bizType != null and bizType != ''">AND biz_type = #{bizType}</if>
+            <if test="bizId != null">AND biz_id = #{bizId}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="priority != null">AND priority = #{priority}</if>
+            <if test="failReason != null and failReason != ''">AND fail_reason = #{failReason}</if>
+            <if test="retryCount != null">AND retry_count = #{retryCount}</if>
+            <if test="streamKey != null and streamKey != ''">AND stream_key = #{streamKey}</if>
+            <if test="streamId != null and streamId != ''">AND stream_id = #{streamId}</if>
+            <if test="workerId != null and workerId != ''">AND worker_id = #{workerId}</if>
+        </where>
+        order by id desc
+    </select>
+
+    <select id="selectMiningTaskById" parameterType="Long" resultMap="MiningTaskResult">
+        <include refid="selectMiningTaskVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertMiningTask" parameterType="MiningTask" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_task(
+            <if test="taskNo != null and taskNo != ''">task_no,</if>
+            <if test="taskType != null and taskType != ''">task_type,</if>
+            <if test="bizType != null and bizType != ''">biz_type,</if>
+            <if test="bizId != null">biz_id,</if>
+            <if test="status != null and status != ''">status,</if>
+            <if test="priority != null">priority,</if>
+            <if test="payload != null and payload != ''">payload,</if>
+            <if test="result != null and result != ''">result,</if>
+            <if test="failReason != null and failReason != ''">fail_reason,</if>
+            <if test="retryCount != null">retry_count,</if>
+            <if test="streamKey != null and streamKey != ''">stream_key,</if>
+            <if test="streamId != null and streamId != ''">stream_id,</if>
+            <if test="workerId != null and workerId != ''">worker_id,</if>
+            <if test="queuedTime != null">queued_time,</if>
+            <if test="startedTime != null">started_time,</if>
+            <if test="finishedTime != null">finished_time,</if>
+            <if test="timeoutAt != null">timeout_at,</if>
+            <if test="nextRetryTime != null">next_retry_time,</if>
+            <if test="createBy != null and createBy != ''">created_by,</if>
+            created_time
+        )values(
+            <if test="taskNo != null and taskNo != ''">#{taskNo},</if>
+            <if test="taskType != null and taskType != ''">#{taskType},</if>
+            <if test="bizType != null and bizType != ''">#{bizType},</if>
+            <if test="bizId != null">#{bizId},</if>
+            <if test="status != null and status != ''">#{status},</if>
+            <if test="priority != null">#{priority},</if>
+            <if test="payload != null and payload != ''">cast(#{payload} as jsonb),</if>
+            <if test="result != null and result != ''">cast(#{result} as jsonb),</if>
+            <if test="failReason != null and failReason != ''">#{failReason},</if>
+            <if test="retryCount != null">#{retryCount},</if>
+            <if test="streamKey != null and streamKey != ''">#{streamKey},</if>
+            <if test="streamId != null and streamId != ''">#{streamId},</if>
+            <if test="workerId != null and workerId != ''">#{workerId},</if>
+            <if test="queuedTime != null">#{queuedTime},</if>
+            <if test="startedTime != null">#{startedTime},</if>
+            <if test="finishedTime != null">#{finishedTime},</if>
+            <if test="timeoutAt != null">#{timeoutAt},</if>
+            <if test="nextRetryTime != null">#{nextRetryTime},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningTask" parameterType="MiningTask">
+        update mining_task
+        <set>
+            <if test="taskNo != null and taskNo != ''">task_no = #{taskNo},</if>
+            <if test="taskType != null and taskType != ''">task_type = #{taskType},</if>
+            <if test="bizType != null and bizType != ''">biz_type = #{bizType},</if>
+            <if test="bizId != null">biz_id = #{bizId},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="priority != null">priority = #{priority},</if>
+            <if test="payload != null and payload != ''">payload = cast(#{payload} as jsonb),</if>
+            <if test="result != null and result != ''">result = cast(#{result} as jsonb),</if>
+            <if test="failReason != null and failReason != ''">fail_reason = #{failReason},</if>
+            <if test="retryCount != null">retry_count = #{retryCount},</if>
+            <if test="streamKey != null and streamKey != ''">stream_key = #{streamKey},</if>
+            <if test="streamId != null and streamId != ''">stream_id = #{streamId},</if>
+            <if test="workerId != null and workerId != ''">worker_id = #{workerId},</if>
+            <if test="queuedTime != null">queued_time = #{queuedTime},</if>
+            <if test="startedTime != null">started_time = #{startedTime},</if>
+            <if test="finishedTime != null">finished_time = #{finishedTime},</if>
+            <if test="timeoutAt != null">timeout_at = #{timeoutAt},</if>
+            <if test="nextRetryTime != null">next_retry_time = #{nextRetryTime},</if>
+            <if test="updateTime != null">updated_time = #{updateTime},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="retryMiningTask" parameterType="Long">
+        update mining_task
+        set status = 'PENDING', retry_count = retry_count + 1, fail_reason = null,
+            stream_id = null, worker_id = null, started_time = null, finished_time = null,
+            next_retry_time = null, updated_time = current_timestamp
+        where id = #{id}
+    </update>
+
+</mapper>

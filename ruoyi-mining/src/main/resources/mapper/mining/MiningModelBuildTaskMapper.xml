@@ -1,0 +1,61 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningModelBuildTaskMapper">
+
+    <resultMap type="MiningModelBuildTask" id="BuildTaskResult">
+        <id property="id" column="id" />
+        <result property="taskNo" column="task_no" />
+        <result property="modelId" column="model_id" />
+        <result property="versionId" column="version_id" />
+        <result property="imageId" column="image_id" />
+        <result property="status" column="status" />
+        <result property="buildLog" column="build_log" />
+        <result property="failReason" column="fail_reason" />
+        <result property="startedTime" column="started_time" />
+        <result property="finishedTime" column="finished_time" />
+        <result property="createBy" column="created_by" />
+        <result property="createdTime" column="created_time" />
+        <result property="updatedTime" column="updated_time" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, task_no, model_id, version_id, image_id, status,
+               build_log, fail_reason, started_time, finished_time,
+               created_by, created_time, updated_time
+        from mining_model_build_task
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="BuildTaskResult">
+        <include refid="selectVo"/> where id = #{id}
+    </select>
+
+    <select id="selectByModelId" parameterType="Long" resultMap="BuildTaskResult">
+        <include refid="selectVo"/> where model_id = #{modelId} order by id desc
+    </select>
+
+    <insert id="insert" parameterType="MiningModelBuildTask" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_model_build_task(
+            task_no, model_id, version_id, image_id, status,
+            build_log, fail_reason, started_time, finished_time,
+            created_by, created_time
+        )values(
+            #{taskNo}, #{modelId}, #{versionId}, #{imageId}, #{status},
+            #{buildLog}, #{failReason}, #{startedTime}, #{finishedTime},
+            #{createBy}, current_timestamp
+        )
+    </insert>
+
+    <update id="update" parameterType="MiningModelBuildTask">
+        update mining_model_build_task
+        <set>
+            <if test="status != null">status = #{status},</if>
+            <if test="buildLog != null">build_log = #{buildLog},</if>
+            <if test="failReason != null">fail_reason = #{failReason},</if>
+            <if test="startedTime != null">started_time = #{startedTime},</if>
+            <if test="finishedTime != null">finished_time = #{finishedTime},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+</mapper>

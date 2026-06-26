@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ruoyi.mining.mapper.MiningAgentMapper">
+
+    <!-- 统计数据集数（排除已归档/删除的） -->
+    <select id="countDatasets" resultType="Long">
+        select count(*) from mining_dataset where status != 'DELETED'
+    </select>
+
+    <!-- 统计模型数 -->
+    <select id="countModels" resultType="Long">
+        select count(*) from mining_model where status != 'DELETED'
+    </select>
+
+    <!-- 查询各场景状态 -->
+    <select id="selectSceneStatuses" resultType="java.util.Map">
+        select
+            s.scene_code as "sceneCode",
+            s.status as "status"
+        from mining_scenario s
+        order by s.sort
+    </select>
+
+    <!-- 查询 agent 消息列表(最近20条 user 消息) -->
+    <select id="selectAgentMessages" resultType="java.util.Map">
+        select
+            m.id::varchar as "id",
+            m.content as "question",
+            to_char(m.created_time, 'YYYY-MM-DD HH24:MI') as "time"
+        from mining_agent_message m
+        where m.role = 'user'
+        order by m.created_time desc
+        limit 20
+    </select>
+
+</mapper>

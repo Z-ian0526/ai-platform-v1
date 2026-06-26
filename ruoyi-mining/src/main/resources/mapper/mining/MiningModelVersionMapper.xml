@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningModelVersionMapper">
+
+    <resultMap type="MiningModelVersion" id="MiningModelVersionResult">
+        <id property="id" column="id" />
+        <result property="modelId" column="model_id" />
+        <result property="versionNo" column="version_no" />
+        <result property="packageFileId" column="package_file_id" />
+        <result property="manifestJson" column="manifest_json" />
+        <result property="status" column="status" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+    </resultMap>
+
+    <sql id="selectMiningModelVersionVo">
+        select id, model_id, version_no, package_file_id, cast(manifest_json as text) as manifest_json,
+               status, created_by, created_time
+        from mining_model_version
+    </sql>
+
+    <select id="selectMiningModelVersionById" parameterType="Long" resultMap="MiningModelVersionResult">
+        <include refid="selectMiningModelVersionVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectMiningModelVersionList" parameterType="MiningModelVersion" resultMap="MiningModelVersionResult">
+        <include refid="selectMiningModelVersionVo"/>
+        <where>
+            <if test="modelId != null">AND model_id = #{modelId}</if>
+            <if test="versionNo != null and versionNo != ''">AND version_no = #{versionNo}</if>
+            <if test="packageFileId != null">AND package_file_id = #{packageFileId}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+        </where>
+        order by id desc
+    </select>
+
+    <insert id="insertMiningModelVersion" parameterType="MiningModelVersion" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_model_version(
+            model_id, version_no, package_file_id, manifest_json, status, created_by, created_time
+        ) values (
+            #{modelId}, #{versionNo}, #{packageFileId},
+            <choose>
+                <when test="manifestJson != null and manifestJson != ''">cast(#{manifestJson} as jsonb)</when>
+                <otherwise>null</otherwise>
+            </choose>,
+            #{status}, #{createBy}, current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningModelVersion" parameterType="MiningModelVersion">
+        update mining_model_version
+        <set>
+            <if test="versionNo != null and versionNo != ''">version_no = #{versionNo},</if>
+            <if test="packageFileId != null">package_file_id = #{packageFileId},</if>
+            <if test="manifestJson != null">manifest_json = cast(#{manifestJson} as jsonb),</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+        </set>
+        where id = #{id}
+    </update>
+</mapper>

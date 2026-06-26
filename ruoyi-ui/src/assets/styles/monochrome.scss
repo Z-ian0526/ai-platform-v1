@@ -1,0 +1,1046 @@
+// Mining supervision theme. The legacy filename is kept to avoid file churn.
+// Loaded last so the visual layer can change without touching business templates.
+:root {
+  --mono-black: #18201f;
+  --mono-ink: #202625;
+  --mono-gray: #68716f;
+  --mono-muted: #98a09d;
+  --mono-line: #dde2df;
+  --mono-line-soft: #e9eeeb;
+  --mono-surface: #ffffff;
+  --mono-canvas: #f3f5f3;
+  --mono-canvas-deep: #e7ebe8;
+  --mono-primary: #176b66;
+  --mono-primary-hover: #205f5b;
+  --mono-info: #2878a8;
+  --mono-success: #2f7d5b;
+  --mono-warning: #b77932;
+  --mono-danger: #a0534a;
+  --layout-page-padding: 24px;
+  --layout-section-gap: 16px;
+  --layout-card-padding: 20px;
+  --layout-control-height: 36px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-large: 12px;
+  --motion-fast: 140ms;
+  --motion-normal: 220ms;
+  --motion-slow: 320ms;
+  --ease-standard: cubic-bezier(.2, .8, .2, 1);
+}
+
+html,
+body,
+#app {
+  color: var(--mono-ink);
+  background: var(--mono-canvas);
+}
+
+body {
+  font-family:
+    "Inter", "DIN Alternate", "Microsoft YaHei", "PingFang SC",
+    Arial, sans-serif;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+// Element UI controls
+.el-button {
+  min-height: var(--layout-control-height);
+  border-radius: var(--radius-control);
+  box-shadow: none !important;
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+
+  &--primary {
+    color: #fff;
+    border-color: var(--mono-primary);
+    background: var(--mono-primary);
+
+    &:hover,
+    &:focus {
+      color: #fff;
+      border-color: var(--mono-primary-hover);
+      background: var(--mono-primary-hover);
+    }
+
+    &.is-plain {
+      color: var(--mono-primary);
+      border-color: rgba(23, 107, 102, .38);
+      background: rgba(23, 107, 102, .06);
+
+      &:hover,
+      &:focus {
+        color: #fff;
+        border-color: var(--mono-primary);
+        background: var(--mono-primary);
+      }
+    }
+  }
+
+  &--success {
+    border-color: var(--mono-success);
+    background: var(--mono-success);
+  }
+
+  &--warning {
+    border-color: var(--mono-warning);
+    background: var(--mono-warning);
+  }
+
+  &--default {
+    color: var(--mono-ink);
+    border-color: #cfcfcb;
+    background: #fff;
+
+    &:hover,
+    &:focus {
+      color: var(--mono-primary);
+      border-color: var(--mono-primary);
+      background: #f7faf8;
+    }
+  }
+
+  &--text {
+    color: var(--mono-primary);
+
+    &:hover,
+    &:focus {
+      color: var(--mono-primary-hover);
+    }
+  }
+
+  &--danger {
+    border-color: var(--mono-danger);
+    background: var(--mono-danger);
+  }
+}
+
+.el-input__inner,
+.el-textarea__inner,
+.el-select .el-input__inner,
+.el-input-number {
+  color: var(--mono-ink);
+  border-color: #cfcfcb;
+  border-radius: var(--radius-control);
+  background: #fff;
+  box-shadow: none;
+
+  &:hover {
+    border-color: #8c8c87;
+  }
+
+  &:focus {
+    border-color: var(--mono-primary);
+  }
+}
+
+.el-form-item__label,
+.el-checkbox__label,
+.el-radio__label {
+  color: #525252;
+}
+
+.el-checkbox__input.is-checked .el-checkbox__inner,
+.el-radio__input.is-checked .el-radio__inner {
+  border-color: var(--mono-primary);
+  background: var(--mono-primary);
+}
+
+.el-checkbox__input.is-checked + .el-checkbox__label,
+.el-radio__input.is-checked + .el-radio__label {
+  color: var(--mono-primary);
+}
+
+.el-dialog {
+  border: 1px solid var(--mono-line);
+  border-radius: var(--radius-large);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .16);
+}
+
+.el-dialog__header,
+.el-dialog__footer {
+  border-color: var(--mono-line-soft);
+}
+
+.el-message-box,
+.el-dropdown-menu,
+.el-select-dropdown,
+.el-popover {
+  border-color: var(--mono-line);
+  border-radius: 7px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .12);
+}
+
+.el-alert {
+  border: 1px solid var(--mono-line);
+  border-radius: var(--radius-control);
+  color: var(--mono-ink);
+  background: #f7faf8;
+
+  .el-alert__title,
+  .el-alert__icon {
+    color: var(--mono-ink);
+  }
+}
+
+.el-tag {
+  color: #4f5957;
+  border-color: #cbd2ce;
+  border-radius: 999px;
+  background: #f3f5f3;
+
+  &--success {
+    color: var(--mono-success);
+    border-color: rgba(47, 125, 91, .3);
+    background: rgba(47, 125, 91, .07);
+  }
+
+  &--warning {
+    color: var(--mono-warning);
+    border-color: rgba(183, 121, 50, .32);
+    background: rgba(183, 121, 50, .08);
+  }
+
+  &--info {
+    color: #68716f;
+    border-color: #cbd2ce;
+    background: #f3f5f3;
+  }
+
+  &--danger {
+    color: var(--mono-danger);
+    border-color: rgba(160, 83, 74, .32);
+    background: rgba(160, 83, 74, .07);
+  }
+}
+
+.el-table {
+  color: var(--mono-ink);
+  border-color: var(--mono-line);
+
+  th,
+  thead {
+    color: #404040;
+    font-weight: 600;
+    background: #eef2ef !important;
+  }
+
+  td,
+  th.is-leaf {
+    border-color: var(--mono-line-soft);
+  }
+
+  tr,
+  .el-table__fixed,
+  .el-table__fixed-right {
+    background: #fff;
+  }
+
+  .el-table__row:hover > td {
+    background: #f3f8f6 !important;
+  }
+}
+
+// =========================================
+// P0 补充：el-table border 属性全局边框色统一
+// =========================================
+.el-table--border {
+  &,
+  th,
+  td {
+    border-color: var(--mono-line-soft) !important;
+  }
+
+  &::after,
+  &::before {
+    background-color: var(--mono-line) !important;
+  }
+}
+
+// =========================================
+// P0 补充：系统管理模块全局美化
+// 解决 app-container 下卡片/表格/树组件无统一样式的问题
+// =========================================
+.app-container {
+  .el-card {
+    border: 1px solid var(--mono-line) !important;
+    border-radius: var(--radius-card) !important;
+    box-shadow: none !important;
+
+    .el-card__header {
+      border-bottom-color: var(--mono-line-soft) !important;
+      background: #eef2ef !important;
+    }
+  }
+
+  .el-table {
+    th {
+      background: #eef2ef !important;
+      color: #404040 !important;
+    }
+
+    td {
+      border-color: var(--mono-line-soft) !important;
+    }
+
+    &::before {
+      background-color: var(--mono-line) !important;
+    }
+  }
+
+  .el-form--inline {
+    &.el-form--label-top .el-form-item__label {
+      color: #525252;
+    }
+  }
+}
+
+// 树组件边框统一
+.tree-border {
+  border: 1px solid var(--mono-line) !important;
+  border-radius: var(--radius-control) !important;
+  background: #fff !important;
+}
+
+// 字典详情 stat-card / dict-item 边框统一 (dict/detail.vue 为 scoped，需 !important 穿透)
+.stat-card,
+.dict-item {
+  border-color: var(--mono-line) !important;
+}
+
+// P2: dict-cell 内部边框统一
+.dict-cell {
+  border-right-color: var(--mono-line-soft) !important;
+}
+
+.dict-cell-key {
+  border-right-color: var(--mono-line-soft) !important;
+}
+
+// TreePanel 侧边栏边框统一
+.tree-sidebar {
+  border-right-color: var(--mono-line) !important;
+  background: var(--mono-surface) !important;
+}
+
+// P2: tree-header 底部边框 + scene-add-option 顶部边框统一
+.tree-header {
+  border-bottom-color: var(--mono-line) !important;
+}
+
+.scene-add-option {
+  border-top-color: var(--mono-line-soft) !important;
+}
+
+// P2: status-box / card-footer 边框色统一
+.status-box {
+  border-color: var(--mono-line) !important;
+}
+
+.card-footer {
+  border-top-color: var(--mono-line-soft) !important;
+}
+
+// TagsView 底部条边框统一
+.tags-view-container {
+  border-bottom-color: var(--mono-line) !important;
+  background: #fff !important;
+}
+
+.el-pagination.is-background .el-pager li:not(.disabled).active {
+  background: var(--mono-primary);
+}
+
+// RuoYi shell
+#app .sidebar-container,
+#app .sidebar-container .sidebar-theme-wrapper {
+  background: var(--mono-black) !important;
+}
+
+#app .sidebar-container {
+  box-shadow: 4px 0 18px rgba(0, 0, 0, .14);
+
+  .el-menu-item.is-active,
+  .el-submenu.is-active > .el-submenu__title {
+    color: #fff !important;
+    background: var(--mono-primary) !important;
+    box-shadow: 0 8px 20px rgba(23, 107, 102, .22);
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 10px;
+      left: 0;
+      width: 2px;
+      height: 20px;
+      background: var(--mono-warning);
+    }
+  }
+
+  .el-menu-item:hover,
+  .el-submenu__title:hover {
+    color: #fff !important;
+    background: #293230 !important;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .2);
+  }
+
+}
+
+.navbar {
+  border-bottom: 1px solid var(--mono-line) !important;
+  background: rgba(255, 255, 255, .96) !important;
+  box-shadow: none !important;
+
+  .right-menu-item {
+    color: #525252 !important;
+
+    &.hover-effect:hover {
+      background: #efefec !important;
+    }
+  }
+}
+
+.tags-view-container {
+  border-bottom-color: var(--mono-line) !important;
+  background: #fff !important;
+  box-shadow: none !important;
+
+  .tags-view-item {
+    color: #737373 !important;
+    border-color: transparent !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  .tags-view-item.active {
+    color: var(--mono-ink) !important;
+    border-bottom: 2px solid var(--mono-primary) !important;
+    background: transparent !important;
+
+    &::before {
+      display: none !important;
+    }
+  }
+}
+
+.app-main,
+.app-container,
+.mining-page,
+.model-page,
+.home-container,
+.agent-container,
+.dashboard-container,
+.model-test-page {
+  background-color: var(--mono-canvas) !important;
+}
+
+// Shared sizing and rhythm
+.home-container,
+.agent-container,
+.dashboard-container,
+.model-test-page,
+.mining-page,
+.model-page {
+  min-width: 0;
+  padding: var(--layout-page-padding) !important;
+}
+
+.hero-section,
+.page-hero,
+.dashboard-hero,
+.page-head {
+  margin-bottom: var(--layout-section-gap) !important;
+  border-radius: var(--radius-large) !important;
+}
+
+.filter-card,
+.table-card,
+.content-panel,
+.chart-panel,
+.recent-section,
+.metric-card,
+.agent-card,
+.model-card,
+.model-gallery,
+.model-summary,
+.workspace .panel {
+  border-radius: var(--radius-card) !important;
+}
+
+.el-button,
+.el-input__inner,
+.el-select .el-input__inner,
+.el-input-number,
+.el-textarea__inner {
+  transition:
+    color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease;
+}
+
+.scene-card,
+.agent-card,
+.model-card {
+  transition:
+    transform var(--motion-normal) var(--ease-standard),
+    border-color var(--motion-normal) ease,
+    box-shadow var(--motion-normal) ease !important;
+}
+
+// Shared mining surfaces
+.hero-section,
+.page-hero,
+.dashboard-hero,
+.hero-side,
+.content-panel,
+.filter-card,
+.table-card,
+.chart-panel,
+.recent-section,
+.metric-card,
+.agent-card,
+.model-card,
+.test-workspace {
+  border-color: var(--mono-line) !important;
+  background-color: var(--mono-surface) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+.hero-section,
+.page-hero,
+.dashboard-hero {
+  position: relative;
+  overflow: hidden;
+}
+
+// Signature: restrained geological contour lines, used only in hero areas.
+.hero-section::after,
+.page-hero::after,
+.dashboard-hero::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: -120px;
+  right: -90px;
+  width: 390px;
+  height: 390px;
+  border: 1px solid rgba(23, 107, 102, .1);
+  border-radius: 44% 56% 52% 48%;
+  box-shadow:
+    0 0 0 28px var(--mono-surface),
+    0 0 0 29px rgba(23, 107, 102, .07),
+    0 0 0 58px var(--mono-surface),
+    0 0 0 59px rgba(40, 120, 168, .05),
+    0 0 0 88px var(--mono-surface),
+    0 0 0 89px rgba(183, 121, 50, .04);
+  transform: rotate(18deg);
+  pointer-events: none;
+}
+
+.hero-section > *,
+.page-hero > *,
+.dashboard-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.eyebrow,
+.scene-badge,
+.capability-list span,
+.agent-tag,
+.agent-status {
+  color: var(--mono-primary) !important;
+  border: 1px solid rgba(23, 107, 102, .24) !important;
+  background: rgba(23, 107, 102, .07) !important;
+}
+
+.hero-main h1,
+.page-hero h2,
+.page-head h2,
+.dashboard-hero h2,
+.panel-head h2,
+.table-head h3,
+.card-title,
+.scene-title,
+.cover-title {
+  color: var(--mono-black) !important;
+  letter-spacing: -.025em;
+}
+
+.hero-main p,
+.page-hero p,
+.page-head p,
+.table-head p,
+.panel-head p,
+.scene-desc,
+.card-desc,
+.footer-note,
+.metric-label {
+  color: var(--mono-gray) !important;
+}
+
+.hero-metric-icon,
+.scene-icon,
+.metric-icon,
+.agent-icon {
+  color: #fff !important;
+  background: var(--mono-primary) !important;
+  box-shadow: none !important;
+}
+
+.scene-icon.prospecting,
+.agent-icon.prospecting,
+.hero-metric-icon.model {
+  background: var(--mono-info) !important;
+}
+
+.scene-icon.monitor,
+.agent-icon.monitor,
+.hero-metric-icon.dataset {
+  background: var(--mono-success) !important;
+}
+
+.scene-icon.warning,
+.agent-icon.warning {
+  background: var(--mono-warning) !important;
+}
+
+.metrics-row .metric-card:nth-child(1) .metric-icon {
+  background: var(--mono-info) !important;
+}
+
+.metrics-row .metric-card:nth-child(2) .metric-icon {
+  background: var(--mono-success) !important;
+}
+
+.metrics-row .metric-card:nth-child(3) .metric-icon {
+  background: var(--mono-warning) !important;
+}
+
+.hero-metric-number,
+.metric-value {
+  color: var(--mono-black) !important;
+  font-family: "DIN Alternate", "Roboto Mono", Consolas, monospace;
+}
+
+.metric-dot {
+  background: #c9c9c4 !important;
+
+  &.active {
+    background: var(--mono-primary) !important;
+  }
+}
+
+.scene-card,
+.version-panel,
+.chart-placeholder,
+.distribution-box {
+  border-color: var(--mono-line-soft) !important;
+  background: #f8f8f6 !important;
+  box-shadow: none !important;
+}
+
+.scene-card:hover,
+.agent-card:hover,
+.model-card:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(23, 107, 102, .4) !important;
+  box-shadow: 0 8px 20px rgba(24, 32, 31, .07) !important;
+}
+
+.model-card.disabled:hover {
+  transform: none !important;
+}
+
+.card-cover {
+  filter: saturate(.78) contrast(.96);
+
+  .cover-shade {
+    background: linear-gradient(180deg, rgba(0, 0, 0, .08), rgba(0, 0, 0, .78)) !important;
+  }
+}
+
+.fake-chart span {
+  background: var(--mono-primary) !important;
+
+  &:nth-child(3n) {
+    background: var(--mono-info) !important;
+  }
+
+  &:nth-child(3n + 1) {
+    background: #aeb8b4 !important;
+  }
+}
+
+.mining-nav {
+  border-color: var(--mono-line) !important;
+  background: #fff !important;
+  box-shadow: none !important;
+
+  .nav-links button.active {
+    color: #fff !important;
+    background: var(--mono-primary) !important;
+    box-shadow: none !important;
+  }
+
+  .nav-links button:hover {
+    color: var(--mono-primary) !important;
+    background: #edf4f1 !important;
+  }
+}
+
+.danger-text,
+.scene-delete {
+  color: var(--mono-danger) !important;
+}
+
+// Home: stable hero proportions and equal entry cards.
+.home-container {
+  .hero-section {
+    min-height: 240px;
+    grid-template-columns: minmax(0, 1fr) 340px !important;
+    gap: 24px !important;
+    padding: 28px !important;
+  }
+
+  .hero-side {
+    min-height: 184px !important;
+    padding: var(--layout-card-padding) !important;
+    border-radius: var(--radius-large) !important;
+  }
+
+  .hero-actions {
+    gap: 8px !important;
+    margin-top: 20px !important;
+  }
+
+  .content-grid {
+    gap: var(--layout-section-gap) !important;
+    margin-top: var(--layout-section-gap) !important;
+  }
+
+  .content-panel {
+    padding: var(--layout-card-padding) !important;
+  }
+
+  .scene-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: var(--layout-section-gap) !important;
+  }
+
+  .scene-card {
+    grid-template-columns: 48px minmax(0, 1fr) 20px !important;
+    min-height: 144px !important;
+    padding: var(--layout-card-padding) !important;
+  }
+
+  .scene-icon {
+    width: 48px !important;
+    height: 48px !important;
+  }
+}
+
+// Resource libraries: aligned toolbars and table rhythm.
+.mining-page {
+  .page-head {
+    min-height: 88px;
+    gap: var(--layout-section-gap) !important;
+    padding: 20px 24px !important;
+  }
+
+  .filter-card {
+    margin-top: 0 !important;
+    margin-bottom: var(--layout-section-gap);
+    padding: 16px 16px 0 !important;
+  }
+
+  .table-card {
+    margin-top: 0 !important;
+    padding: var(--layout-card-padding) !important;
+  }
+
+  .version-panel {
+    padding: 16px !important;
+  }
+}
+
+.model-page {
+  .page-toolbar {
+    min-height: 52px;
+    align-items: flex-start !important;
+    gap: var(--layout-section-gap) !important;
+  }
+
+  .query-form .el-input {
+    width: 240px;
+  }
+
+  .flow-tip {
+    min-height: 42px;
+    margin: 0 0 var(--layout-section-gap) !important;
+  }
+}
+
+.mining-page,
+.model-page {
+  .el-table th {
+    height: 44px;
+  }
+
+  .el-table td {
+    height: 48px;
+  }
+}
+
+// Agent cards: equal height and aligned actions.
+.agent-container {
+  .page-hero {
+    min-height: 184px;
+    gap: 24px !important;
+    padding: 28px !important;
+  }
+
+  .agent-grid {
+    grid-template-columns: repeat(3, minmax(260px, 1fr)) !important;
+    gap: var(--layout-section-gap) !important;
+  }
+
+  .agent-card {
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .card-cover {
+    height: 176px !important;
+  }
+
+  .card-body {
+    min-height: 224px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 18px !important;
+  }
+
+  .card-desc {
+    min-height: 44px;
+    max-height: 44px;
+    overflow: hidden;
+  }
+
+  .card-footer {
+    margin-top: auto !important;
+  }
+}
+
+// Dashboard: equal metric and chart panels.
+.dashboard-container {
+  .dashboard-hero {
+    min-height: 184px;
+    padding: 24px 28px !important;
+  }
+
+  .metrics-row,
+  .chart-grid {
+    gap: var(--layout-section-gap) !important;
+    margin-top: var(--layout-section-gap) !important;
+  }
+
+  .metric-card {
+    height: 112px;
+    min-height: 112px !important;
+    padding: var(--layout-card-padding) !important;
+  }
+
+  .chart-panel {
+    min-height: 320px;
+    padding: var(--layout-card-padding) !important;
+  }
+
+  .panel-head {
+    min-height: 44px;
+  }
+
+  .chart-placeholder,
+  .distribution-box {
+    height: 224px !important;
+  }
+
+  .recent-section {
+    margin-top: var(--layout-section-gap) !important;
+    padding: var(--layout-card-padding) !important;
+  }
+}
+
+// Model test: predictable cards and a 42/58 workspace.
+.model-test-page {
+  .page-head {
+    min-height: 104px;
+    padding: 20px 24px !important;
+  }
+
+  .model-gallery {
+    margin-top: var(--layout-section-gap) !important;
+    padding: var(--layout-card-padding) !important;
+  }
+
+  .gallery-toolbar {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+    gap: var(--layout-section-gap) !important;
+    margin-bottom: var(--layout-section-gap) !important;
+  }
+
+  .filters {
+    width: 100% !important;
+  }
+
+  .card-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: var(--layout-section-gap) !important;
+  }
+
+  .model-card {
+    height: 268px;
+    min-height: 268px !important;
+    padding: 24px 20px 18px !important;
+  }
+
+  .workspace {
+    margin-top: var(--layout-section-gap) !important;
+  }
+
+  .model-summary {
+    min-height: 64px;
+    margin-bottom: var(--layout-section-gap) !important;
+    padding: 12px 16px !important;
+  }
+
+  .workspace-grid {
+    grid-template-columns: minmax(340px, 42fr) minmax(420px, 58fr) !important;
+    gap: var(--layout-section-gap) !important;
+  }
+
+  .workspace .panel {
+    height: calc(100vh - 250px);
+    min-height: 520px !important;
+    max-height: 720px;
+    padding: var(--layout-card-padding) !important;
+  }
+
+  .workspace .action-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--mono-surface);
+  }
+}
+
+@media (max-width: 1199px) {
+  .home-container {
+    .hero-section {
+      grid-template-columns: 1fr !important;
+    }
+
+    .scene-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+  }
+
+  .agent-container .agent-grid {
+    grid-template-columns: repeat(2, minmax(260px, 1fr)) !important;
+  }
+
+  .model-test-page .card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (min-width: 1200px) and (max-width: 1599px) {
+  .model-test-page .card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 960px) {
+  .model-test-page {
+    .card-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .workspace-grid {
+      grid-template-columns: 1fr !important;
+    }
+
+    .workspace .panel {
+      height: auto;
+      min-height: 440px !important;
+      max-height: none;
+    }
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --layout-page-padding: 16px;
+  }
+
+  .home-container .scene-list,
+  .agent-container .agent-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .home-container {
+    .hero-section,
+    .hero-side {
+      padding: var(--layout-card-padding) !important;
+    }
+  }
+
+  .agent-container .page-hero,
+  .dashboard-container .dashboard-hero,
+  .model-test-page .page-head,
+  .mining-page .page-head {
+    min-height: auto;
+    padding: var(--layout-card-padding) !important;
+  }
+
+  .model-test-page {
+    .gallery-toolbar {
+      grid-template-columns: 1fr;
+    }
+
+    .filters {
+      flex-direction: column;
+    }
+
+    .filters .el-select {
+      width: 100% !important;
+    }
+
+    .card-grid {
+      grid-template-columns: 1fr !important;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}

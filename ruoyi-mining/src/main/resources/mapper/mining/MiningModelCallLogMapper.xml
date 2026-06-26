@@ -1,0 +1,64 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningModelCallLogMapper">
+
+    <resultMap type="MiningModelCallLog" id="CallLogResult">
+        <id property="id" column="id" />
+        <result property="requestId" column="request_id" />
+        <result property="modelId" column="model_id" />
+        <result property="versionId" column="version_id" />
+        <result property="deployId" column="deploy_id" />
+        <result property="apiUrl" column="api_url" />
+        <result property="requestBody" column="request_body" />
+        <result property="responseBody" column="response_body" />
+        <result property="status" column="status" />
+        <result property="statusCode" column="status_code" />
+        <result property="durationMs" column="duration_ms" />
+        <result property="errorMessage" column="error_message" />
+        <result property="caller" column="caller" />
+        <result property="callSource" column="call_source" />
+        <result property="createdTime" column="created_time" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, request_id, model_id, version_id, deploy_id,
+               api_url, request_body, response_body,
+               status, status_code, duration_ms, error_message,
+               caller, call_source, created_time
+        from mining_model_call_log
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="CallLogResult">
+        <include refid="selectVo"/> where id = #{id}
+    </select>
+
+    <select id="selectByModelId" parameterType="Long" resultMap="CallLogResult">
+        <include refid="selectVo"/> where model_id = #{modelId} order by created_time desc
+    </select>
+
+    <select id="selectLogList" parameterType="MiningModelCallLog" resultMap="CallLogResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="modelId != null">and model_id = #{modelId}</if>
+            <if test="callSource != null and callSource != ''">and call_source = #{callSource}</if>
+            <if test="status != null and status != ''">and status = #{status}</if>
+            <if test="caller != null and caller != ''">and caller like concat('%', #{caller}, '%')</if>
+        </where>
+        order by created_time desc
+    </select>
+
+    <insert id="insert" parameterType="MiningModelCallLog" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_model_call_log(
+            request_id, model_id, version_id, deploy_id,
+            api_url, request_body, response_body,
+            status, status_code, duration_ms, error_message,
+            caller, call_source, created_time
+        )values(
+            #{requestId}, #{modelId}, #{versionId}, #{deployId},
+            #{apiUrl}, #{requestBody}, #{responseBody},
+            #{status}, #{statusCode}, #{durationMs}, #{errorMessage},
+            #{caller}, #{callSource}, current_timestamp
+        )
+    </insert>
+
+</mapper>

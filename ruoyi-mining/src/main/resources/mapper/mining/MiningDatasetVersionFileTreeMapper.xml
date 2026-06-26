@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningDatasetVersionFileTreeMapper">
+
+    <resultMap type="MiningDatasetVersionFileTree" id="FileTreeResult">
+        <id property="id" column="id"/>
+        <result property="versionId" column="version_id"/>
+        <result property="parentId" column="parent_id"/>
+        <result property="entryName" column="entry_name"/>
+        <result property="entryPath" column="entry_path"/>
+        <result property="entryType" column="entry_type"/>
+        <result property="fileExt" column="file_ext"/>
+        <result property="fileSize" column="file_size"/>
+        <result property="mimeType" column="mime_type"/>
+        <result property="objectKey" column="object_key"/>
+        <result property="checksum" column="checksum"/>
+        <result property="sortOrder" column="sort_order"/>
+    </resultMap>
+
+    <select id="selectByVersionId" resultMap="FileTreeResult">
+        select * from mining_dataset_version_file_tree
+        where version_id = #{versionId}
+        order by sort_order, id
+    </select>
+
+    <select id="selectByVersionIdAndType" resultMap="FileTreeResult">
+        select * from mining_dataset_version_file_tree
+        where version_id = #{versionId} and entry_type = #{entryType}
+        order by sort_order, id
+    </select>
+
+    <select id="selectById" resultMap="FileTreeResult">
+        select * from mining_dataset_version_file_tree where id = #{id}
+    </select>
+
+    <insert id="batchInsert" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_dataset_version_file_tree
+            (version_id, parent_id, entry_name, entry_path, entry_type,
+             file_ext, file_size, mime_type, object_key, checksum, sort_order)
+        values
+        <foreach collection="list" item="item" separator=",">
+            (#{item.versionId}, #{item.parentId}, #{item.entryName}, #{item.entryPath},
+             #{item.entryType}, #{item.fileExt}, #{item.fileSize}, #{item.mimeType},
+             #{item.objectKey}, #{item.checksum}, #{item.sortOrder})
+        </foreach>
+    </insert>
+
+    <update id="updateParentId">
+        update mining_dataset_version_file_tree
+        set parent_id = #{parentId}
+        where id = #{id}
+    </update>
+
+    <delete id="deleteByVersionId">
+        delete from mining_dataset_version_file_tree where version_id = #{versionId}
+    </delete>
+
+</mapper>

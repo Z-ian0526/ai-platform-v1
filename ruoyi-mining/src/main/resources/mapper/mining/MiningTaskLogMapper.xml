@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningTaskLogMapper">
+    <resultMap type="MiningTaskLog" id="MiningTaskLogResult">
+        <id property="id" column="id" />
+        <result property="taskId" column="task_id" />
+        <result property="logLevel" column="log_level" />
+        <result property="message" column="message" />
+        <result property="createdTime" column="created_time" />
+    </resultMap>
+
+    <sql id="selectMiningTaskLogVo">
+        select id, task_id, log_level, message, created_time from mining_task_log
+    </sql>
+
+    <select id="selectMiningTaskLogList" parameterType="MiningTaskLog" resultMap="MiningTaskLogResult">
+        <include refid="selectMiningTaskLogVo"/>
+        <where>
+            <if test="taskId != null">AND task_id = #{taskId}</if>
+        </where>
+        order by created_time desc
+    </select>
+
+    <select id="selectMiningTaskLogById" parameterType="Long" resultMap="MiningTaskLogResult">
+        <include refid="selectMiningTaskLogVo"/> where id = #{id}
+    </select>
+
+    <select id="selectMiningTaskLogByTaskId" parameterType="Long" resultMap="MiningTaskLogResult">
+        <include refid="selectMiningTaskLogVo"/> where task_id = #{taskId} order by created_time asc
+    </select>
+
+    <insert id="insertMiningTaskLog" parameterType="MiningTaskLog" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_task_log(task_id, log_level, message, created_time)
+        values(#{taskId}, #{logLevel}, #{message}, current_timestamp)
+    </insert>
+</mapper>

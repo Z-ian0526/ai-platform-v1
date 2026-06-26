@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningDatasetMapper">
+
+    <resultMap type="MiningDataset" id="MiningDatasetResult">
+        <id property="id" column="id" />
+        <result property="datasetName" column="dataset_name" />
+        <result property="sceneCode" column="scene_code" />
+        <result property="dataType" column="data_type" />
+        <result property="datasetSceneId" column="dataset_scene_id" />
+        <result property="datasetSceneName" column="dataset_scene_name" />
+        <result property="dataTypeSource" column="data_type_source" />
+        <result property="storageLocation" column="storage_location" />
+        <result property="apiUrl" column="api_url" />
+        <result property="regionExtent" column="region_extent" />
+        <result property="timeStart" column="time_start" />
+        <result property="timeEnd" column="time_end" />
+        <result property="owner" column="owner" />
+        <result property="status" column="status" />
+        <result property="currentVersionId" column="current_version_id" />
+        <result property="callConfig" column="call_config" />
+        <result property="tags" column="tags" />
+        <result property="description" column="description" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateBy" column="updated_by" />
+        <result property="updateTime" column="updated_time" />
+        <result property="currentVersionNo" column="current_version_no" />
+        <result property="currentVersionFileCount" column="current_version_file_count" />
+        <result property="currentVersionTotalSize" column="current_version_total_size" />
+    </resultMap>
+
+    <sql id="selectMiningDatasetVo">
+        select d.id, d.dataset_name, d.scene_code, d.data_type, d.dataset_scene_id,
+               s.scene_name as dataset_scene_name, d.data_type_source,
+               d.storage_location, d.api_url, cast(d.region_extent as text) as region_extent,
+               d.time_start, d.time_end, d.owner, d.status, d.current_version_id,
+               v.version_no as current_version_no, v.file_count as current_version_file_count,
+               v.total_size as current_version_total_size, cast(d.call_config as text) as call_config,
+               d.tags, d.description, d.created_by, d.created_time, d.updated_by, d.updated_time
+        from mining_dataset d
+        left join mining_dataset_scene s on s.id = d.dataset_scene_id
+        left join mining_dataset_version v on v.id = d.current_version_id
+    </sql>
+
+    <select id="selectMiningDatasetList" parameterType="MiningDataset" resultMap="MiningDatasetResult">
+        <include refid="selectMiningDatasetVo"/>
+        <where>
+            <if test="datasetName != null and datasetName != ''">AND d.dataset_name like concat('%', #{datasetName}, '%')</if>
+            <if test="sceneCode != null and sceneCode != ''">AND d.scene_code = #{sceneCode}</if>
+            <if test="dataType != null and dataType != ''">AND d.data_type = #{dataType}</if>
+            <if test="datasetSceneId != null">AND d.dataset_scene_id = #{datasetSceneId}</if>
+            <if test="storageLocation != null and storageLocation != ''">AND d.storage_location = #{storageLocation}</if>
+            <if test="apiUrl != null and apiUrl != ''">AND d.api_url = #{apiUrl}</if>
+            <if test="owner != null and owner != ''">AND d.owner = #{owner}</if>
+            <if test="status != null and status != ''">AND d.status = #{status}</if>
+            <if test="currentVersionId != null">AND d.current_version_id = #{currentVersionId}</if>
+            <if test="tags != null and tags != ''">AND d.tags = #{tags}</if>
+            <if test="description != null and description != ''">AND d.description = #{description}</if>
+        </where>
+        order by d.id desc
+    </select>
+
+    <select id="selectMiningDatasetById" parameterType="Long" resultMap="MiningDatasetResult">
+        <include refid="selectMiningDatasetVo"/>
+        where d.id = #{id}
+    </select>
+
+    <insert id="insertMiningDataset" parameterType="MiningDataset" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_dataset(
+            scene_code,
+            <if test="datasetName != null and datasetName != ''">dataset_name,</if>
+            <if test="dataType != null and dataType != ''">data_type,</if>
+            <if test="datasetSceneId != null">dataset_scene_id,</if>
+            <if test="dataTypeSource != null and dataTypeSource != ''">data_type_source,</if>
+            <if test="storageLocation != null and storageLocation != ''">storage_location,</if>
+            <if test="apiUrl != null and apiUrl != ''">api_url,</if>
+            <if test="regionExtent != null and regionExtent != ''">region_extent,</if>
+            <if test="timeStart != null">time_start,</if>
+            <if test="timeEnd != null">time_end,</if>
+            <if test="owner != null and owner != ''">owner,</if>
+            <if test="status != null and status != ''">status,</if>
+            <if test="currentVersionId != null">current_version_id,</if>
+            <if test="callConfig != null and callConfig != ''">call_config,</if>
+            <if test="tags != null and tags != ''">tags,</if>
+            <if test="description != null and description != ''">description,</if>
+            <if test="createBy != null and createBy != ''">created_by,</if>
+            <if test="createTime != null">created_time,</if>
+            <if test="updateBy != null and updateBy != ''">updated_by,</if>
+            created_time
+        )values(
+            #{sceneCode},
+            <if test="datasetName != null and datasetName != ''">#{datasetName},</if>
+            <if test="dataType != null and dataType != ''">#{dataType},</if>
+            <if test="datasetSceneId != null">#{datasetSceneId},</if>
+            <if test="dataTypeSource != null and dataTypeSource != ''">#{dataTypeSource},</if>
+            <if test="storageLocation != null and storageLocation != ''">#{storageLocation},</if>
+            <if test="apiUrl != null and apiUrl != ''">#{apiUrl},</if>
+            <if test="regionExtent != null and regionExtent != ''">cast(#{regionExtent} as jsonb),</if>
+            <if test="timeStart != null">#{timeStart},</if>
+            <if test="timeEnd != null">#{timeEnd},</if>
+            <if test="owner != null and owner != ''">#{owner},</if>
+            <if test="status != null and status != ''">#{status},</if>
+            <if test="currentVersionId != null">#{currentVersionId},</if>
+            <if test="callConfig != null and callConfig != ''">cast(#{callConfig} as jsonb),</if>
+            <if test="tags != null and tags != ''">#{tags},</if>
+            <if test="description != null and description != ''">#{description},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningDataset" parameterType="MiningDataset">
+        update mining_dataset
+        <set>
+            <if test="datasetName != null and datasetName != ''">dataset_name = #{datasetName},</if>
+            <if test="sceneCode != null and sceneCode != ''">scene_code = #{sceneCode},</if>
+            <if test="dataType != null and dataType != ''">data_type = #{dataType},</if>
+            <if test="datasetSceneId != null">dataset_scene_id = #{datasetSceneId},</if>
+            <if test="dataTypeSource != null and dataTypeSource != ''">data_type_source = #{dataTypeSource},</if>
+            <if test="storageLocation != null and storageLocation != ''">storage_location = #{storageLocation},</if>
+            <if test="apiUrl != null and apiUrl != ''">api_url = #{apiUrl},</if>
+            <if test="regionExtent != null and regionExtent != ''">region_extent = cast(#{regionExtent} as jsonb),</if>
+            <if test="timeStart != null">time_start = #{timeStart},</if>
+            <if test="timeEnd != null">time_end = #{timeEnd},</if>
+            <if test="owner != null and owner != ''">owner = #{owner},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="currentVersionId != null">current_version_id = #{currentVersionId},</if>
+            <if test="callConfig != null and callConfig != ''">call_config = cast(#{callConfig} as jsonb),</if>
+            <if test="tags != null and tags != ''">tags = #{tags},</if>
+            <if test="description != null and description != ''">description = #{description},</if>
+            <if test="updateBy != null and updateBy != ''">updated_by = #{updateBy},</if>
+            <if test="updateTime != null">updated_time = #{updateTime},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+</mapper>

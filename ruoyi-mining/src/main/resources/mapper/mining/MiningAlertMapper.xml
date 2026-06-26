@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ruoyi.mining.mapper.MiningAlertMapper">
+
+    <resultMap type="MiningAlert" id="MiningAlertResult">
+        <id property="id" column="id" />
+        <result property="sceneCode" column="scene_code" />
+        <result property="level" column="level" />
+        <result property="title" column="title" />
+        <result property="description" column="description" />
+        <result property="locationJson" column="location_json" />
+        <result property="featureId" column="feature_id" />
+        <result property="createdTime" column="created_time" />
+    </resultMap>
+
+    <sql id="selectMiningAlertVo">
+        select id, scene_code, level, title, description, location_json, feature_id, created_time
+        from mining_alert
+    </sql>
+
+    <select id="selectMiningAlertList" parameterType="MiningAlert" resultMap="MiningAlertResult">
+        <include refid="selectMiningAlertVo"/>
+        <where>
+            <if test="sceneCode != null and sceneCode != ''">
+                AND scene_code = #{sceneCode}
+            </if>
+            <if test="level != null and level != ''">
+                AND level = #{level}
+            </if>
+        </where>
+        order by created_time desc
+    </select>
+
+    <select id="selectMiningAlertById" parameterType="Long" resultMap="MiningAlertResult">
+        <include refid="selectMiningAlertVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertMiningAlert"
+            parameterType="MiningAlert"
+            useGeneratedKeys="true"
+            keyProperty="id">
+        insert into mining_alert(
+            scene_code, level, title, description, location_json, feature_id, created_time
+        )
+        values(
+            #{sceneCode}, #{level}, #{title}, #{description}, #{locationJson}, #{featureId},
+            current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningAlert" parameterType="MiningAlert">
+        update mining_alert
+        <set>
+            <if test="sceneCode != null">scene_code = #{sceneCode},</if>
+            <if test="level != null">level = #{level},</if>
+            <if test="title != null">title = #{title},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="locationJson != null">location_json = #{locationJson},</if>
+            <if test="featureId != null">feature_id = #{featureId},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteMiningAlertById" parameterType="Long">
+        delete from mining_alert where id = #{id}
+    </delete>
+
+</mapper>

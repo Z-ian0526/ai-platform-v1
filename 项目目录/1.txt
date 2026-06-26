@@ -1,0 +1,250 @@
+Project_01_面向复杂山区矿产开采全生命周期监管的AI+综合场景建设与应用-平台/
+│
+├── pom.xml                           # 根 Maven 聚合 POM
+├── ry.bat / ry.sh                    # 启停脚本
+├── README.md
+│
+├── bin/                              # 构建/运行脚本
+│   ├── clean.bat
+│   ├── package.bat
+│   └── run.bat
+│
+├── sql/                              # 数据库脚本
+│   ├── quartz.sql
+│   ├── ry_20260417.sql
+│   └── postgresql/
+│       ├── 00_extensions.sql
+│       ├── 01_mining_schema.sql
+│       ├── 02_mining_seed.sql
+│       ├── quartz.sql
+│       ├── ruoyi_system.sql
+│       └── README.md
+│
+├── docs/                             # 项目文档
+│   ├── API接口文档.md
+│   ├── 部署运维手册.md
+│   ├── 队列任务设计.md
+│   ├── 模型包规范.md
+│   └── 上传接口规范.md
+│
+├── 技术文档/
+│   ├── 技术文档.md
+│   └── 技术文档(第二版).md
+│
+├── 功能清单/
+│   ├── 功能清单.md
+│   ├── 功能清单(2).md
+│   ├── 功能清单(3).md
+│   └── 功能清单(4).md
+│
+├── mid文件/
+│   ├── 1.txt
+│   └── 上下文.txt
+│
+├── upload/
+│   └── mining/                       # 矿业文件上传目录
+│
+├── 启动PostgreSQL.bat
+├── 停止PostgreSQL.bat
+│
+│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│  ★ 自定义业务模块：ruoyi-mining
+│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+├── ruoyi-mining/
+│   ├── pom.xml
+│   │
+│   └── src/
+│       ├── main/
+│       │   ├── java/com/ruoyi/mining/
+│       │   │   ├── config/
+│       │   │   │   ├── OssConfig.java
+│       │   │   │   ├── StorageProperties.java
+│       │   │   │   └── StreamConfig.java
+│       │   │   │
+│       │   │   ├── constants/
+│       │   │   │   └── MiningConstants.java
+│       │   │   │
+│       │   │   ├── controller/
+│       │   │   │   ├── MiningDatasetController.java
+│       │   │   │   ├── MiningFileController.java
+│       │   │   │   ├── MiningHomeController.java
+│       │   │   │   ├── MiningModelController.java
+│       │   │   │   ├── MiningModelTestController.java
+│       │   │   │   └── MiningScenarioController.java
+│       │   │   │
+│       │   │   ├── domain/
+│       │   │   │   ├── MiningDataset.java
+│       │   │   │   ├── MiningDatasetCallRecord.java
+│       │   │   │   ├── MiningDatasetVersion.java
+│       │   │   │   ├── MiningFileRecord.java
+│       │   │   │   ├── MiningModel.java
+│       │   │   │   ├── MiningModelApiConfig.java
+│       │   │   │   ├── MiningModelDeploy.java
+│       │   │   │   ├── MiningModelImage.java
+│       │   │   │   ├── MiningModelIoTemplate.java
+│       │   │   │   ├── MiningModelTestRecord.java
+│       │   │   │   ├── MiningTask.java
+│       │   │   │   ├── MiningTaskLog.java
+│       │   │   │   └── vo/
+│       │   │   │       ├── MiningHomeSummaryVo.java
+│       │   │   │       └── MiningSceneCardVo.java
+│       │   │   │
+│       │   │   ├── mapper/
+│       │   │   │   ├── MiningDatasetMapper.java
+│       │   │   │   ├── MiningDatasetCallRecordMapper.java
+│       │   │   │   ├── MiningDatasetVersionMapper.java
+│       │   │   │   ├── MiningFileRecordMapper.java
+│       │   │   │   ├── MiningModelMapper.java
+│       │   │   │   ├── MiningModelApiConfigMapper.java
+│       │   │   │   ├── MiningModelDeployMapper.java
+│       │   │   │   ├── MiningModelImageMapper.java
+│       │   │   │   ├── MiningModelIoTemplateMapper.java
+│       │   │   │   ├── MiningModelTestRecordMapper.java
+│       │   │   │   ├── MiningTaskMapper.java
+│       │   │   │   └── MiningTaskLogMapper.java
+│       │   │   │
+│       │   │   ├── service/
+│       │   │   │   ├── IMiningDatasetService.java
+│       │   │   │   ├── IMiningDatasetCallRecordService.java
+│       │   │   │   ├── IMiningDatasetVersionService.java
+│       │   │   │   ├── IMiningFileRecordService.java
+│       │   │   │   ├── IMiningFoundationService.java
+│       │   │   │   ├── IMiningModelService.java
+│       │   │   │   ├── IMiningModelApiConfigService.java
+│       │   │   │   ├── IMiningModelDeployService.java
+│       │   │   │   ├── IMiningModelImageService.java
+│       │   │   │   ├── IMiningModelIoTemplateService.java
+│       │   │   │   ├── IMiningModelTestRecordService.java
+│       │   │   │   ├── IMiningTaskService.java
+│       │   │   │   ├── IMiningTaskLogService.java
+│       │   │   │   ├── IOssService.java
+│       │   │   │   └── TaskQueueService.java
+│       │   │   │
+│       │   │   ├── service/impl/
+│       │   │   │   ├── MiningDatasetServiceImpl.java
+│       │   │   │   ├── MiningDatasetCallRecordServiceImpl.java
+│       │   │   │   ├── MiningDatasetVersionServiceImpl.java
+│       │   │   │   ├── MiningFileRecordServiceImpl.java
+│       │   │   │   ├── MiningFoundationServiceImpl.java
+│       │   │   │   ├── MiningModelServiceImpl.java
+│       │   │   │   ├── MiningModelApiConfigServiceImpl.java
+│       │   │   │   ├── MiningModelDeployServiceImpl.java
+│       │   │   │   ├── MiningModelImageServiceImpl.java
+│       │   │   │   ├── MiningModelIoTemplateServiceImpl.java
+│       │   │   │   ├── MiningModelTestRecordServiceImpl.java
+│       │   │   │   ├── MiningModelTestService.java
+│       │   │   │   ├── MiningTaskServiceImpl.java
+│       │   │   │   ├── MiningTaskLogServiceImpl.java
+│       │   │   │   ├── DeploymentService.java
+│       │   │   │   ├── LocalOssService.java
+│       │   │   │   └── MinioOssService.java
+│       │   │   │
+│       │   │   └── worker/
+│       │   │       └── TaskWorkerService.java
+│       │   │
+│       │   └── resources/mapper/mining/
+│       │       ├── MiningDatasetMapper.xml
+│       │       ├── MiningDatasetCallRecordMapper.xml
+│       │       ├── MiningDatasetVersionMapper.xml
+│       │       ├── MiningFileRecordMapper.xml
+│       │       ├── MiningModelMapper.xml
+│       │       ├── MiningModelApiConfigMapper.xml
+│       │       ├── MiningModelDeployMapper.xml
+│       │       ├── MiningModelImageMapper.xml
+│       │       ├── MiningModelIoTemplateMapper.xml
+│       │       ├── MiningModelTestRecordMapper.xml
+│       │       ├── MiningTaskMapper.xml
+│       │       └── MiningTaskLogMapper.xml
+│       │
+│       └── test/java/com/ruoyi/mining/service/impl/
+│           ├── LocalOssServiceTest.java
+│           └── MiningTaskServiceImplTest.java
+│
+│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+│  ★ 若依核心模块（标准 RuoYi-Vue 结构）
+│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+├── ruoyi-admin/        # SpringBoot 启动入口 + 控制器层
+│   └── src/main/
+│       ├── java/com/ruoyi/
+│       │   ├── RuoYiApplication.java
+│       │   ├── RuoYiServletInitializer.java
+│       │   └── web/
+│       │       ├── controller/
+│       │       │   ├── common/ (CaptchaController, CommonController)
+│       │       │   ├── monitor/ (Cache, Server, Logininfor, Operlog, Online)
+│       │       │   ├── system/  (Config, Dept, DictData/Type, Index, Login, Menu,
+│       │       │   │            Notice, Post, Profile, Register, Role, User)
+│       │       │   └── tool/   (TestController)
+│       │       └── core/config/ (SwaggerConfig)
+│       └── resources/
+│           ├── application.yml
+│           ├── application-druid.yml
+│           ├── banner.txt
+│           ├── logback.xml
+│           └── mybatis/mybatis-config.xml
+│
+├── ruoyi-common/        # 公共工具/常量/异常/注解层
+│   └── src/main/java/com/ruoyi/common/
+│       ├── annotation/  (@Excel, @Log, @RateLimiter, @RepeatSubmit 等)
+│       ├── config/      (RuoYiConfig, SensitiveJsonSerializer)
+│       ├── constant/    (Constants, HttpStatus, GenConstants 等)
+│       ├── core/        (BaseController, AjaxResult, BaseEntity, PageDomain,
+│       │                RedisCache, StrFormatter 等)
+│       ├── enums/       (BusinessType, UserStatus, DataSourceType 等)
+│       ├── exception/   (ServiceException, FileException, UserException 等)
+│       ├── filter/      (XssFilter, RepeatableFilter 等)
+│       ├── utils/       (StringUtils, DateUtils, SecurityUtils, ExcelUtil,
+│       │                IpUtils, SpringUtils, Arith, FileUtils 等)
+│       └── xss/         (Xss 校验)
+│
+├── ruoyi-framework/     # 框架核心：安全/配置/AOP/多数据源
+│   └── src/main/java/com/ruoyi/framework/
+│       ├── aspectj/    (LogAspect, DataSourceAspect, DataScopeAspect 等)
+│       ├── config/     (SecurityConfig, RedisConfig, DruidConfig 等)
+│       ├── datasource/ (DynamicDataSource)
+│       ├── interceptor/(RepeatSubmitInterceptor)
+│       ├── manager/    (AsyncManager, ShutdownManager)
+│       └── security/   (JWT filter, AuthenticationEntryPoint, TokenService)
+│
+├── ruoyi-generator/     # 代码生成器（GenController, GenTable, GenTableColumn）
+├── ruoyi-quartz/        # 任务调度（Quartz 集成）
+├── ruoyi-system/        # 系统管理业务（用户/角色/菜单/部门 等）
+│
+└── ruoyi-ui/            # 前端 Vue 项目
+    ├── package.json
+    ├── vue.config.js
+    └── src/
+        ├── api/
+        │   ├── login.js, menu.js
+        │   ├── mining/        ← 矿业业务 API
+        │   │   ├── dataset.js
+        │   │   ├── file.js
+        │   │   ├── home.js
+        │   │   ├── model.js
+        │   │   ├── modelTest.js
+        │   │   └── scenario.js
+        │   ├── monitor/
+        │   ├── system/
+        │   └── tool/
+        │
+        ├── views/
+        │   ├── mining/        ← 矿业页面
+        │   │   ├── agent/index.vue
+        │   │   ├── dataset/index.vue
+        │   │   ├── home/index.vue
+        │   │   ├── model/index.vue
+        │   │   ├── model-test/index.vue
+        │   │   ├── scenario/dashboard.vue
+        │   │   └── components/MiningNav.vue
+        │   ├── dashboard/
+        │   ├── monitor/        (cache, druid, job, logininfor, online, operlog, server)
+        │   ├── system/         (config, dept, dict, menu, notice, post, role, user)
+        │   └── tool/           (build, gen, swagger)
+        │
+        ├── layout/
+        ├── router/
+        ├── store/
+        ├── components/
+        ├── directive/
+        ├── utils/
+        └── assets/

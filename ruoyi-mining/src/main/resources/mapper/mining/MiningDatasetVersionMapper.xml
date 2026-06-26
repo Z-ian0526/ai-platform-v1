@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningDatasetVersionMapper">
+    <resultMap type="MiningDatasetVersion" id="MiningDatasetVersionResult">
+        <id property="id" column="id" />
+        <result property="datasetId" column="dataset_id" />
+        <result property="versionNo" column="version_no" />
+        <result property="fileRecordId" column="file_record_id" />
+        <result property="checksum" column="checksum" />
+        <result property="status" column="status" />
+        <result property="createdBy" column="created_by" />
+        <result property="createdTime" column="created_time" />
+        <result property="updatedBy" column="updated_by" />
+        <result property="updatedTime" column="updated_time" />
+        <result property="remark" column="remark" />
+        <result property="originalName" column="original_name" />
+        <result property="fileSize" column="file_size" />
+        <result property="fileExt" column="file_ext" />
+        <result property="archiveFileId" column="archive_file_id" />
+        <result property="fileCount" column="file_count" />
+        <result property="totalSize" column="total_size" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select v.id, v.dataset_id, v.version_no, v.file_record_id, v.checksum, v.status,
+               v.created_by, v.created_time, v.updated_by, v.updated_time, v.remark,
+               v.archive_file_id, v.file_count, v.total_size,
+               f.original_name, f.file_size, f.file_ext
+        from mining_dataset_version v
+        left join mining_file_record f on f.id = v.file_record_id
+    </sql>
+
+    <select id="selectMiningDatasetVersionById" parameterType="Long" resultMap="MiningDatasetVersionResult">
+        <include refid="selectVo"/> where v.id = #{id}
+    </select>
+
+    <select id="selectMiningDatasetVersionByDatasetId" parameterType="Long" resultMap="MiningDatasetVersionResult">
+        <include refid="selectVo"/> where v.dataset_id = #{datasetId} and v.status != 'DELETED' order by v.id desc
+    </select>
+
+    <insert id="insertMiningDatasetVersion" parameterType="MiningDatasetVersion" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_dataset_version(dataset_id, version_no, file_record_id, checksum,
+            archive_file_id, file_count, total_size, status, created_by, created_time, updated_time, remark)
+        values(#{datasetId}, #{versionNo}, #{fileRecordId}, #{checksum},
+            #{archiveFileId}, #{fileCount}, #{totalSize}, #{status}, #{createdBy},
+            current_timestamp, current_timestamp, #{remark})
+    </insert>
+
+    <update id="updateMiningDatasetVersion" parameterType="MiningDatasetVersion">
+        update mining_dataset_version
+        <set>
+            <if test="status != null">status = #{status},</if>
+            <if test="fileRecordId != null">file_record_id = #{fileRecordId},</if>
+            <if test="archiveFileId != null">archive_file_id = #{archiveFileId},</if>
+            <if test="fileCount != null">file_count = #{fileCount},</if>
+            <if test="totalSize != null">total_size = #{totalSize},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            updated_time = current_timestamp,
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        update mining_dataset_version set status = #{status}, updated_time = current_timestamp
+        where id = #{id}
+    </update>
+</mapper>

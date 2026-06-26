@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningFileRecordMapper">
+
+    <resultMap type="MiningFileRecord" id="MiningFileRecordResult">
+        <id property="id" column="id" />
+        <result property="bizType" column="biz_type" />
+        <result property="bizId" column="biz_id" />
+        <result property="originalName" column="original_name" />
+        <result property="storageType" column="storage_type" />
+        <result property="bucketName" column="bucket_name" />
+        <result property="objectKey" column="object_key" />
+        <result property="fileSize" column="file_size" />
+        <result property="fileExt" column="file_ext" />
+        <result property="mimeType" column="mime_type" />
+        <result property="checksum" column="checksum" />
+        <result property="uploadStatus" column="upload_status" />
+        <result property="failReason" column="fail_reason" />
+        <result property="fileType" column="file_type" />
+        <result property="parseStatus" column="parse_status" />
+        <result property="parseFailReason" column="parse_fail_reason" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateBy" column="updated_by" />
+        <result property="updateTime" column="updated_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+   <sql id="selectMiningFileRecordVo">
+        select id, biz_type, biz_id, original_name, storage_type, bucket_name, object_key, file_size, file_ext, mime_type, checksum, upload_status, fail_reason, file_type, parse_status, parse_fail_reason, created_by, created_time, updated_by, updated_time, remark from mining_file_record
+    </sql>
+
+    <select id="selectMiningFileRecordList" parameterType="MiningFileRecord" resultMap="MiningFileRecordResult">
+        <include refid="selectMiningFileRecordVo"/>
+        <where>
+            <if test="bizType != null and bizType != ''">AND biz_type = #{bizType}</if>
+            <if test="bizId != null">AND biz_id = #{bizId}</if>
+            <if test="originalName != null and originalName != ''">AND original_name like concat('%', #{originalName}, '%')</if>
+            <if test="storageType != null and storageType != ''">AND storage_type = #{storageType}</if>
+            <if test="bucketName != null and bucketName != ''">AND bucket_name = #{bucketName}</if>
+            <if test="objectKey != null and objectKey != ''">AND object_key = #{objectKey}</if>
+            <if test="fileSize != null">AND file_size = #{fileSize}</if>
+            <if test="fileExt != null and fileExt != ''">AND file_ext = #{fileExt}</if>
+            <if test="mimeType != null and mimeType != ''">AND mime_type = #{mimeType}</if>
+            <if test="checksum != null and checksum != ''">AND checksum = #{checksum}</if>
+            <if test="uploadStatus != null and uploadStatus != ''">AND upload_status = #{uploadStatus}</if>
+            <if test="failReason != null and failReason != ''">AND fail_reason = #{failReason}</if>
+            <if test="fileType != null and fileType != ''">AND file_type = #{fileType}</if>
+            <if test="parseStatus != null and parseStatus != ''">AND parse_status = #{parseStatus}</if>
+            <if test="parseFailReason != null and parseFailReason != ''">AND parse_fail_reason = #{parseFailReason}</if>
+        </where>
+        order by id desc
+    </select>
+
+    <select id="selectMiningFileRecordById" parameterType="Long" resultMap="MiningFileRecordResult">
+        <include refid="selectMiningFileRecordVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertMiningFileRecord" parameterType="MiningFileRecord" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_file_record(
+            object_key,
+            <if test="bizType != null and bizType != ''">biz_type,</if>
+            <if test="bizId != null">biz_id,</if>
+            <if test="originalName != null and originalName != ''">original_name,</if>
+            <if test="storageType != null and storageType != ''">storage_type,</if>
+            <if test="bucketName != null and bucketName != ''">bucket_name,</if>
+            <if test="fileSize != null">file_size,</if>
+            <if test="fileExt != null and fileExt != ''">file_ext,</if>
+            <if test="mimeType != null and mimeType != ''">mime_type,</if>
+            <if test="checksum != null and checksum != ''">checksum,</if>
+            <if test="uploadStatus != null and uploadStatus != ''">upload_status,</if>
+            <if test="failReason != null and failReason != ''">fail_reason,</if>
+            <if test="fileType != null and fileType != ''">file_type,</if>
+            <if test="parseStatus != null and parseStatus != ''">parse_status,</if>
+            <if test="parseFailReason != null and parseFailReason != ''">parse_fail_reason,</if>
+            <if test="createBy != null and createBy != ''">created_by,</if>
+            <if test="createTime != null">created_time,</if>
+            <if test="updateBy != null and updateBy != ''">updated_by,</if>
+            <if test="remark != null and remark != ''">remark,</if>
+            created_time
+        )values(
+            #{objectKey},
+            <if test="bizType != null and bizType != ''">#{bizType},</if>
+            <if test="bizId != null">#{bizId},</if>
+            <if test="originalName != null and originalName != ''">#{originalName},</if>
+            <if test="storageType != null and storageType != ''">#{storageType},</if>
+            <if test="bucketName != null and bucketName != ''">#{bucketName},</if>
+            <if test="fileSize != null">#{fileSize},</if>
+            <if test="fileExt != null and fileExt != ''">#{fileExt},</if>
+            <if test="mimeType != null and mimeType != ''">#{mimeType},</if>
+            <if test="checksum != null and checksum != ''">#{checksum},</if>
+            <if test="uploadStatus != null and uploadStatus != ''">#{uploadStatus},</if>
+            <if test="failReason != null and failReason != ''">#{failReason},</if>
+            <if test="fileType != null and fileType != ''">#{fileType},</if>
+            <if test="parseStatus != null and parseStatus != ''">#{parseStatus},</if>
+            <if test="parseFailReason != null and parseFailReason != ''">#{parseFailReason},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            <if test="remark != null and remark != ''">#{remark},</if>
+            current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningFileRecord" parameterType="MiningFileRecord">
+        update mining_file_record
+        <set>
+            <if test="bizType != null and bizType != ''">biz_type = #{bizType},</if>
+            <if test="bizId != null">biz_id = #{bizId},</if>
+            <if test="originalName != null and originalName != ''">original_name = #{originalName},</if>
+            <if test="storageType != null and storageType != ''">storage_type = #{storageType},</if>
+            <if test="bucketName != null and bucketName != ''">bucket_name = #{bucketName},</if>
+            <if test="objectKey != null and objectKey != ''">object_key = #{objectKey},</if>
+            <if test="fileSize != null">file_size = #{fileSize},</if>
+            <if test="fileExt != null and fileExt != ''">file_ext = #{fileExt},</if>
+            <if test="mimeType != null and mimeType != ''">mime_type = #{mimeType},</if>
+            <if test="checksum != null and checksum != ''">checksum = #{checksum},</if>
+            <if test="uploadStatus != null and uploadStatus != ''">upload_status = #{uploadStatus},</if>
+            <if test="failReason != null and failReason != ''">fail_reason = #{failReason},</if>
+            <if test="fileType != null and fileType != ''">file_type = #{fileType},</if>
+            <if test="parseStatus != null and parseStatus != ''">parse_status = #{parseStatus},</if>
+            <if test="parseFailReason != null and parseFailReason != ''">parse_fail_reason = #{parseFailReason},</if>
+            <if test="updateBy != null and updateBy != ''">updated_by = #{updateBy},</if>
+            <if test="updateTime != null">updated_time = #{updateTime},</if>
+            <if test="remark != null and remark != ''">remark = #{remark},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteMiningFileRecordById" parameterType="Long">
+        delete from mining_file_record where id = #{id}
+    </delete>
+</mapper>
