@@ -1,13 +1,17 @@
 package com.ruoyi.mining.deploy;
 
 import com.ruoyi.common.exception.ServiceException;
+import org.springframework.stereotype.Component;
 
+@Component
 public class ModelImageRefParser
 {
-    private static final String DEFAULT_REGISTRY = "docker.io";
-    private static final String DEFAULT_PROJECT = "library";
-
     public ImageRef parse(String value)
+    {
+        return parseStructure(value);
+    }
+
+    public ImageRef parseStructure(String value)
     {
         String ref = value == null ? "" : value.trim();
         if (ref.isEmpty())
@@ -47,37 +51,27 @@ public class ModelImageRefParser
         }
 
         String[] parts = namePart.split("/");
-        String registry = DEFAULT_REGISTRY;
+        String registry;
         String project;
         String imageName;
-
-        if (parts.length == 1)
+        if (parts.length >= 3 && isRegistry(parts[0]))
         {
-            project = DEFAULT_PROJECT;
-            imageName = parts[0];
+            registry = parts[0];
+            project = parts[1];
+            imageName = join(parts, 2);
+            validatePart(registry, "Docker registry");
+            validatePart(project, "Docker project");
         }
         else
         {
-            int start = 0;
-            if (isRegistry(parts[0]))
+            registry = "local";
+            project = parts.length > 1 ? join(parts, 0, parts.length - 1) : "";
+            imageName = parts[parts.length - 1];
+            if (!project.isEmpty())
             {
-                registry = parts[0];
-                start = 1;
-            }
-            if (parts.length - start < 2)
-            {
-                project = DEFAULT_PROJECT;
-                imageName = parts[start];
-            }
-            else
-            {
-                project = parts[start];
-                imageName = join(parts, start + 1);
+                validateImageName(project);
             }
         }
-
-        validatePart(registry, "Docker registry");
-        validatePart(project, "Docker project");
         validateImageName(imageName);
 
         ImageRef imageRef = new ImageRef();
@@ -96,8 +90,13 @@ public class ModelImageRefParser
 
     private String join(String[] parts, int start)
     {
+        return join(parts, start, parts.length);
+    }
+
+    private String join(String[] parts, int start, int end)
+    {
         StringBuilder builder = new StringBuilder();
-        for (int i = start; i < parts.length; i++)
+        for (int i = start; i < end; i++)
         {
             if (i > start) builder.append('/');
             builder.append(parts[i]);

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <section class="workspace">
     <div class="model-summary">
       <div class="summary-main">
@@ -10,7 +10,14 @@
           <span>{{ model.modelType || '通用模型' }} · {{ model.versionNo || 'v1.0.0' }}</span>
         </div>
       </div>
-      <el-tag type="success" effect="dark" size="small">运行中</el-tag>
+      <div class="summary-actions">
+        <el-tag :type="statusType(model.deployStatus)" effect="dark" size="small">
+          {{ statusText(model.deployStatus) }}
+        </el-tag>
+        <el-button size="small" icon="el-icon-back" @click="$emit('back')">
+          返回模型列表
+        </el-button>
+      </div>
     </div>
 
     <div class="workspace-grid">
@@ -18,16 +25,30 @@
         <div class="panel-head">
           <div>
             <h3>推理请求</h3>
-            <p>{{ hasSchema ? '输入项由模型模板自动生成。' : '该模型暂无输入模板，请填写 JSON 请求体。' }}</p>
+            <p v-if="!hasSchema" class="panel-note">未配置模板，当前使用原始 JSON。</p>
           </div>
           <div class="template-actions">
+            <el-tooltip
+              :content="templateStatus.detail"
+              placement="top"
+              effect="light"
+            >
+              <el-tag
+                size="mini"
+                :type="templateStatus.type"
+                effect="plain"
+                class="template-status-tag"
+              >
+                {{ templateStatus.text }}
+              </el-tag>
+            </el-tooltip>
             <el-button
               size="mini"
               plain
               icon="el-icon-setting"
               @click="openTemplateDialog"
             >
-              配置输入输出
+              配置
             </el-button>
             <el-tag v-if="templateLoading" size="mini" type="info">读取模板中</el-tag>
           </div>
@@ -98,7 +119,7 @@
         <div class="panel-head">
           <div>
             <h3>推理结果</h3>
-            <p>结果会按照模型输出结构自动分区展示。</p>
+            <p class="panel-note">运行后展示结构化结果。</p>
           </div>
           <el-button
             v-if="lastResult"
@@ -111,32 +132,37 @@
         </div>
 
         <div v-if="!lastResult" class="empty-result">
-          <el-empty description="暂无试验结果">
-            <span>填写模型输入后，点击“运行模型”开始试验。</span>
+          <el-empty description="暂无结果">
+            <span>填写输入后运行模型。</span>
           </el-empty>
         </div>
 
         <div v-else class="result-content">
           <div class="result-status">
-            <el-tag :type="lastResult.status === 'SUCCESS' ? 'success' : 'danger'" size="small">
-              {{ lastResult.status === 'SUCCESS' ? '调用成功' : '调用失败' }}
+            <el-tag :type="testStatusType(lastResult.status)" size="small">
+              {{ testStatusText(lastResult.status) }}
             </el-tag>
             <span v-if="lastResult.statusCode">HTTP {{ lastResult.statusCode }}</span>
             <span v-if="lastResult.durationMs !== undefined">耗时 {{ lastResult.durationMs }} ms</span>
-            <span>Request ID：{{ lastResult.requestId || '-' }}</span>
+            <span>Record ID: {{ lastResult.id || '-' }}</span>
           </div>
 
           <dynamic-result-renderer
             v-if="lastResult.status === 'SUCCESS'"
             :result="parsedResult"
             :schema="outputSchema"
+            :request-body="lastResult.requestBody"
           />
+
+          <div v-else-if="!isFinishedStatus(lastResult.status)" class="empty-result">
+            <span>模型试验正在排队或执行，请稍候。</span>
+          </div>
 
           <div v-else class="error-result">
             <i class="el-icon-warning-outline" />
             <div>
               <strong>模型调用失败</strong>
-              <p>{{ lastResult.errorMessage || parsedResult || '未知错误' }}</p>
+              <p>{{ lastResult.errorMessage || lastResult.failReason || parsedResult || '未知错误' }}</p>
             </div>
           </div>
         </div>
@@ -150,6 +176,38 @@
       append-to-body
       :close-on-click-modal="false"
     >
+      <div class="template-preset-panel">
+        <div>
+          <div class="preset-title">任务类型</div>
+          <div class="preset-desc">{{ selectedPreset.description || '选择预设后可继续微调高级 Schema。' }}</div>
+        </div>
+        <div class="preset-controls">
+          <el-select v-model="selectedTaskType" size="small" style="width: 180px">
+            <el-option
+              v-for="item in taskOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+          <el-button size="small" plain @click="applySelectedPreset">应用预设</el-button>
+          <el-button
+            size="small"
+            icon="el-icon-refresh"
+            :loading="detectingTemplate"
+            @click="detectTemplate"
+          >
+            自动识别
+          </el-button>
+        </div>
+      </div>
+      <el-alert
+        :title="templateStatus.detail"
+        :type="templateStatus.alertType"
+        :closable="false"
+        show-icon
+        class="template-config-tip"
+      />
       <el-alert
         title="输入 Schema 保存后，试验场会立即按配置生成自定义输入控件；镜像若提供 /schema 或 OpenAPI，也可以先尝试自动解析。"
         type="info"
@@ -217,9 +275,16 @@
 </template>
 
 <script>
-import { apiTestModel, detectIoTemplate, getApiConfig, getIoTemplate, saveIoTemplate } from '@/api/mining/model'
+import { detectIoTemplate, getApiConfig, getIoTemplate, saveIoTemplate } from '@/api/mining/model'
+import { getTestRecord, realtimeInfer } from '@/api/mining/modelTest'
 import DynamicSchemaForm from './DynamicSchemaForm'
 import DynamicResultRenderer from './DynamicResultRenderer'
+import {
+  MODEL_TASK_OPTIONS,
+  clonePreset,
+  schemaTaskType,
+  schemaTemplateSource
+} from '../presets'
 
 export default {
   name: 'ModelTestWorkspace',
@@ -242,13 +307,16 @@ export default {
       savingTemplate: false,
       templateDialogVisible: false,
       templateActiveTab: 'input',
+      taskOptions: MODEL_TASK_OPTIONS,
+      selectedTaskType: 'generic_json',
       templateForm: {
         inputSchema: '{}',
         outputSchema: '{}',
         exampleRequest: '{}',
         exampleResponse: '{}'
       },
-      lastResult: null
+      lastResult: null,
+      pollingTimer: null
     }
   },
   computed: {
@@ -259,6 +327,14 @@ export default {
       }
       return ['array', 'string', 'number', 'integer', 'boolean'].includes(this.inputSchema.type)
     },
+    hasOutputSchema() {
+      if (!this.outputSchema) return false
+      if (this.outputSchema.type === 'object') {
+        return Object.keys(this.outputSchema.properties || {}).length > 0 ||
+          !!this.outputSchema['x-task-type']
+      }
+      return !!this.outputSchema.type
+    },
     hasObjectSchema() {
       return this.hasSchema &&
         this.inputSchema.type === 'object' &&
@@ -266,7 +342,9 @@ export default {
     },
     parsedResult() {
       if (!this.lastResult) return null
-      const value = this.lastResult.responseBody
+      const value = this.lastResult.responseBody !== undefined
+        ? this.lastResult.responseBody
+        : this.lastResult.resultJson
       if (value === null || value === undefined || value === '') return {}
       if (typeof value !== 'string') return value
       try {
@@ -274,10 +352,59 @@ export default {
       } catch (e) {
         return value
       }
+    },
+    selectedPreset() {
+      return clonePreset(this.selectedTaskType)
+    },
+    templateStatus() {
+      if (!this.hasSchema && !this.hasOutputSchema) {
+        return {
+          text: '未配置',
+          detail: '当前模型还没有输入输出模板，可自动识别或选择一个任务类型预设。',
+          type: 'warning',
+          alertType: 'warning'
+        }
+      }
+      const source = schemaTemplateSource(this.inputSchema) || schemaTemplateSource(this.outputSchema)
+      const taskType = schemaTaskType(this.inputSchema) || schemaTaskType(this.outputSchema)
+      const taskLabel = this.taskLabel(taskType)
+      if (source === 'detected') {
+        return {
+          text: '已自动识别',
+          detail: `已从模型服务识别到${taskLabel || '输入输出'}模板，可继续手动微调。`,
+          type: 'success',
+          alertType: 'success'
+        }
+      }
+      if (source === 'preset') {
+        return {
+          text: '使用预设',
+          detail: `当前使用${taskLabel || '任务'}预设，可在高级 Schema 中调整字段。`,
+          type: '',
+          alertType: 'info'
+        }
+      }
+      if (source === 'manual') {
+        return {
+          text: '手动配置',
+          detail: '当前模板由用户手动保存。',
+          type: 'info',
+          alertType: 'info'
+        }
+      }
+      return {
+        text: '已配置',
+        detail: '当前模型已有输入输出模板。',
+        type: 'info',
+        alertType: 'info'
+      }
     }
   },
   created() {
     this.loadModelConfig()
+  },
+  beforeDestroy() {
+    this.clearPolling()
   },
   methods: {
     loadModelConfig() {
@@ -289,6 +416,8 @@ export default {
         const template = templateRes.data || {}
         this.inputSchema = this.parseJson(template.inputSchema, {})
         this.outputSchema = this.parseJson(template.outputSchema, {})
+        this.selectedTaskType = schemaTaskType(this.inputSchema) ||
+          schemaTaskType(this.outputSchema) || 'generic_json'
         this.templateForm = {
           inputSchema: this.formatJsonText(template.inputSchema, '{}'),
           outputSchema: this.formatJsonText(template.outputSchema, '{}'),
@@ -335,17 +464,45 @@ export default {
     },
     openTemplateDialog() {
       this.templateActiveTab = 'input'
+      this.selectedTaskType = schemaTaskType(this.inputSchema) ||
+        schemaTaskType(this.outputSchema) || this.selectedTaskType || 'generic_json'
       this.templateDialogVisible = true
+    },
+    taskLabel(value) {
+      const option = this.taskOptions.find(item => item.value === value)
+      return option ? option.label : ''
+    },
+    applySelectedPreset() {
+      if (this.selectedTaskType === 'auto') {
+        this.detectTemplate()
+        return
+      }
+      const preset = clonePreset(this.selectedTaskType)
+      this.templateForm.inputSchema = JSON.stringify(preset.inputSchema || {}, null, 2)
+      this.templateForm.outputSchema = JSON.stringify(preset.outputSchema || {}, null, 2)
+      this.templateForm.exampleRequest = JSON.stringify(preset.exampleRequest || {}, null, 2)
+      this.templateForm.exampleResponse = JSON.stringify(preset.exampleResponse || {}, null, 2)
+      this.templateActiveTab = 'input'
     },
     saveTemplate() {
       let payload
       try {
+        const inputSchema = this.markTemplateSource(
+          this.normalizeJsonText(this.templateForm.inputSchema, 'Input Schema'),
+          'manual'
+        )
+        const outputSchema = this.markTemplateSource(
+          this.normalizeJsonText(this.templateForm.outputSchema, 'Output Schema'),
+          'manual'
+        )
         payload = {
           inputSchema: this.normalizeJsonText(this.templateForm.inputSchema, '输入 Schema'),
           outputSchema: this.normalizeJsonText(this.templateForm.outputSchema, '输出 Schema'),
           exampleRequest: this.normalizeJsonText(this.templateForm.exampleRequest, '示例请求'),
           exampleResponse: this.normalizeJsonText(this.templateForm.exampleResponse, '示例响应')
         }
+        payload.inputSchema = inputSchema
+        payload.outputSchema = outputSchema
       } catch (e) {
         this.$message.warning(e.message)
         return
@@ -361,6 +518,15 @@ export default {
       }).finally(() => {
         this.savingTemplate = false
       })
+    },
+    markTemplateSource(schemaText, source) {
+      const data = this.parseJson(schemaText, {})
+      if (!data || typeof data !== 'object' || Array.isArray(data) || !data.type) return schemaText
+      data['x-template-source'] = source
+      if (!data['x-task-type'] && this.selectedTaskType && this.selectedTaskType !== 'auto') {
+        data['x-task-type'] = this.selectedTaskType
+      }
+      return JSON.stringify(data, null, 2)
     },
     parseJson(value, fallback) {
       if (!value) return fallback
@@ -436,16 +602,18 @@ export default {
 
       this.sending = true
       this.lastResult = null
+      this.clearPolling()
       const inputJson = JSON.stringify(requestBody)
-      apiTestModel({ modelId: this.model.id, input: inputJson }).then(res => {
+      realtimeInfer({ modelId: this.model.id, inputJson }).then(res => {
         const data = res.data || {}
         this.lastResult = {
           ...data,
           apiUrl: data.apiUrl || this.apiUrl,
-          requestBody: data.requestBody || inputJson
+          requestBody: data.requestBody || inputJson,
+          status: data.status || 'PENDING'
         }
-        if (data.status === 'SUCCESS') this.$message.success('模型运行完成')
-        else this.$message.warning('模型返回异常')
+        this.$message.success('模型试验已提交')
+        if (data.id) this.startPolling(data.id)
       }).catch(error => {
         this.lastResult = {
           status: 'FAILED',
@@ -457,7 +625,40 @@ export default {
         this.sending = false
       })
     },
+    startPolling(recordId) {
+      this.clearPolling()
+      this.pollingTimer = window.setInterval(() => {
+        this.refreshRecord(recordId)
+      }, 2000)
+      this.refreshRecord(recordId)
+    },
+    refreshRecord(recordId) {
+      getTestRecord(recordId).then(res => {
+        const data = res.data || {}
+        this.lastResult = {
+          ...this.lastResult,
+          ...data
+        }
+        if (this.isFinishedStatus(data.status)) {
+          this.clearPolling()
+          if (data.status === 'SUCCESS') this.$message.success('模型运行完成')
+          else this.$message.warning('模型返回异常')
+        }
+      }).catch(() => {
+        this.clearPolling()
+      })
+    },
+    clearPolling() {
+      if (this.pollingTimer) {
+        window.clearInterval(this.pollingTimer)
+        this.pollingTimer = null
+      }
+    },
+    isFinishedStatus(status) {
+      return ['SUCCESS', 'FAILED', 'ERROR', 'TIMEOUT', 'CANCELLED', 'CANCELED'].includes(status)
+    },
     clearInput() {
+      this.clearPolling()
       this.lastResult = null
       if (this.hasObjectSchema) {
         this.formValue = this.buildInitialValue(this.inputSchema, {})
@@ -496,23 +697,63 @@ export default {
       document.execCommand('copy')
       document.body.removeChild(input)
       this.$message.success('结果已复制')
+    },
+    statusText(status) {
+      const map = {
+        RUNNING: '运行中',
+        STOPPED: '已停止',
+        IMAGE_BUILDING: '构建中',
+        BUILDING: '构建中',
+        PUSHING: '推送中',
+        BUILD_FAILED: '构建失败',
+        DEPLOYING: '部署中',
+        DEPLOY_FAILED: '部署失败'
+      }
+      return map[status] || status || '未知'
+    },
+    statusType(status) {
+      if (status === 'RUNNING') return 'success'
+      if (status === 'STOPPED') return 'info'
+      if (/FAILED/.test(status || '')) return 'danger'
+      return 'warning'
+    },
+    testStatusText(status) {
+      const map = {
+        PENDING: '待处理',
+        QUEUED: '排队中',
+        RUNNING: '执行中',
+        SUCCESS: '调用成功',
+        FAILED: '调用失败',
+        ERROR: '调用异常',
+        TIMEOUT: '调用超时',
+        CANCELLED: '已取消',
+        CANCELED: '已取消'
+      }
+      return map[status] || status || '未知'
+    },
+    testStatusType(status) {
+      if (status === 'SUCCESS') return 'success'
+      if (status === 'FAILED' || status === 'ERROR' || status === 'TIMEOUT') return 'danger'
+      if (status === 'RUNNING') return 'warning'
+      return 'info'
     }
   }
 }
 </script>
 
 <style scoped>
-.workspace { margin-top: 16px; }
+.workspace { margin-top: 0; }
 .model-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 14px;
-  padding: 13px 18px;
+  margin-bottom: 16px;
+  padding: 18px 22px;
   border: 1px solid #e7eaf3;
-  border-radius: 10px;
-  background: #fff;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff 0%, #f7f5ff 62%, #eff7ff 100%);
+  box-shadow: 0 10px 24px rgba(35,43,74,.06);
 }
 .summary-main { display: flex; align-items: center; gap: 11px; }
 .model-mark {
@@ -541,6 +782,12 @@ export default {
   white-space: nowrap;
 }
 .summary-main span { display: block; margin-top: 4px; color: #8a93a5; font-size: 11px; }
+.summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .panel {
   min-height: 520px;
@@ -553,10 +800,46 @@ export default {
   background: #fff;
   box-shadow: 0 10px 24px rgba(35,43,74,.06);
 }
-.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
 .panel-head h3 { margin: 0; color: #1f2a44; font-size: 17px; }
-.panel-head p { margin: 6px 0 0; color: #7b8496; font-size: 12px; }
+.panel-head p { margin: 5px 0 0; color: #7b8496; font-size: 12px; }
+.panel-note { color: #8a93a5; }
 .template-actions { display: flex; align-items: center; gap: 8px; }
+.template-status-tag {
+  max-width: 92px;
+  overflow: hidden;
+  border-radius: 5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.template-preset-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding: 13px 14px;
+  border: 1px solid #e4edf0;
+  border-radius: 10px;
+  background: #f8fbfb;
+}
+.preset-title {
+  color: #1f2a44;
+  font-size: 14px;
+  font-weight: 700;
+}
+.preset-desc {
+  margin-top: 4px;
+  color: #7b8496;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.preset-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
 .template-config-tip { margin-bottom: 12px; }
 .template-editor >>> textarea {
   font-family: Consolas, monospace;
@@ -582,5 +865,8 @@ export default {
 @media (max-width: 960px) {
   .workspace-grid { grid-template-columns: 1fr; }
   .panel { min-height: 440px; }
+  .model-summary { align-items: flex-start; flex-direction: column; }
+  .summary-actions { width: 100%; justify-content: space-between; }
 }
 </style>
+

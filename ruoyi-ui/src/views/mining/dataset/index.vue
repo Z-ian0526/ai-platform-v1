@@ -1,47 +1,65 @@
 <template>
   <div class="mining-page">
-    <MiningNav />
-
     <section class="page-head">
-      <div>
-        <div class="eyebrow">资源库</div>
-        <h2>高质量数据集管理</h2>
-        <p>统一维护所属场景、数据类型、版本文件、解析状态和预览信息。</p>
+      <div class="page-head-main">
+        <div>
+          <div class="eyebrow">资源库</div>
+          <h2>高质量数据集管理</h2>
+          <p>统一维护所属场景、数据类型、版本文件、解析状态和预览信息。</p>
+        </div>
+        <el-button
+          type="primary"
+          icon="el-icon-upload"
+          v-hasPermi="['mining:dataset:upload']"
+          @click="openUploadDialog"
+        >
+          上传数据集
+        </el-button>
       </div>
-      <el-button
-        type="primary"
-        icon="el-icon-upload"
-        v-hasPermi="['mining:dataset:upload']"
-        @click="openUploadDialog"
-      >
-        上传数据集
-      </el-button>
-    </section>
 
-    <section class="filter-card">
-      <el-form :inline="true" size="small" class="query-form">
-        <el-form-item label="数据类型">
-          <el-select
-            v-model="queryParams.dataType"
-            clearable
-            placeholder="全部"
-          >
-            <el-option
-              v-for="item in dataTypes"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="关键词">
-          <el-input v-model="queryParams.datasetName" clearable placeholder="数据集名称" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" icon="el-icon-search" @click="getList">查询</el-button>
-          <el-button icon="el-icon-refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+      <div class="page-tools">
+        <el-radio-group v-model="archiveView" size="small" @change="handleArchiveViewChange">
+          <el-radio-button label="active">未归档数据集</el-radio-button>
+          <el-radio-button label="archived">已归档数据集</el-radio-button>
+        </el-radio-group>
+
+        <el-form :inline="true" size="small" class="query-form compact-query-form" @submit.native.prevent>
+          <el-form-item label="数据类型">
+            <el-select
+              v-model="queryParams.dataType"
+              clearable
+              placeholder="全部"
+            >
+              <el-option
+                v-for="item in dataTypes"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="关键词">
+            <el-input v-model="queryParams.datasetName" clearable placeholder="数据集名称" @keyup.enter.native="getList" />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="el-icon-search" @click="getList">查询</el-button>
+            <el-button icon="el-icon-refresh" @click="resetQuery">重置</el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-button
+          v-if="archiveView === 'archived' && datasetList.length"
+          size="small"
+          type="danger"
+          plain
+          icon="el-icon-delete"
+          :loading="bulkDeleting"
+          v-hasPermi="['mining:dataset:remove']"
+          @click="deleteAllArchived"
+        >
+          全部删除
+        </el-button>
+      </div>
     </section>
 
     <section class="table-card">
@@ -53,31 +71,26 @@
       </div>
 
       <el-table
+        ref="datasetTable"
         v-loading="loading"
         :data="datasetList"
         border
         class="mining-table"
         row-key="id"
+        :expand-row-keys="expandedDatasetIds"
         @expand-change="handleExpand"
       >
-        <el-table-column type="expand" width="48">
+        <el-table-column type="expand" width="1" class-name="hidden-expand-column">
           <template slot-scope="scope">
             <div class="version-panel">
               <div class="version-toolbar">
-                <div>
+                <div class="version-title">
                   <strong>版本记录</strong>
                   <span>当前版本：{{ scope.row.currentVersionNo || '-' }}</span>
                 </div>
-                <div>
+                <div class="version-actions">
                   <el-button
-                    size="mini"
-                    icon="el-icon-edit"
-                    v-hasPermi="['mining:dataset:edit']"
-                    @click="openTypeDialog(scope.row)"
-                  >
-                    修改数据类型
-                  </el-button>
-                  <el-button
+                    v-if="archiveView !== 'archived'"
                     size="mini"
                     type="primary"
                     icon="el-icon-upload2"
@@ -87,6 +100,7 @@
                     上传新版本
                   </el-button>
                   <el-button
+                    v-if="archiveView !== 'archived'"
                     size="mini"
                     type="danger"
                     plain
@@ -133,7 +147,7 @@
                       下载
                     </el-button>
                     <el-button
-                      v-if="versionScope.row.id !== scope.row.currentVersionId"
+                      v-if="archiveView !== 'archived' && versionScope.row.id !== scope.row.currentVersionId"
                       type="text"
                       icon="el-icon-check"
                       v-hasPermi="['mining:dataset:edit']"
@@ -149,7 +163,7 @@
                       v-hasPermi="['mining:dataset:remove']"
                       @click="deleteVersion(scope.row, versionScope.row)"
                     >
-                      删除
+                      {{ archiveView === 'archived' ? '删除' : '归档' }}
                     </el-button>
                   </template>
                 </el-table-column>
@@ -157,7 +171,22 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="数据集名称" prop="datasetName" min-width="190" />
+        <el-table-column label="数据集名称" prop="datasetName" min-width="260">
+          <template slot-scope="scope">
+            <div class="dataset-name-cell">
+              <el-button
+                size="mini"
+                plain
+                class="version-toggle"
+                :icon="isExpanded(scope.row) ? 'el-icon-arrow-up' : 'el-icon-arrow-down'"
+                @click.stop="toggleVersionPanel(scope.row)"
+              >
+                {{ isExpanded(scope.row) ? '收起版本' : '查看版本' }}
+              </el-button>
+              <span class="dataset-name-text">{{ scope.row.datasetName }}</span>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="所属场景" prop="datasetSceneName" width="150">
           <template slot-scope="scope">{{ scope.row.datasetSceneName || '-' }}</template>
         </el-table-column>
@@ -187,10 +216,23 @@
               @click="downloadVersion(scope.row)">
               下载
             </el-button>
-            <el-button type="text" icon="el-icon-delete" class="danger-text"
+            <el-button
+              v-if="archiveView !== 'archived'"
+              type="text"
+              icon="el-icon-folder-delete"
+              class="danger-text"
               v-hasPermi="['mining:dataset:remove']"
               @click="handleDeleteDataset(scope.row)">
               归档
+            </el-button>
+            <el-button
+              v-else
+              type="text"
+              icon="el-icon-delete"
+              class="danger-text"
+              v-hasPermi="['mining:dataset:remove']"
+              @click="deleteArchivedDataset(scope.row)">
+              删除
             </el-button>
           </template>
         </el-table-column>
@@ -271,16 +313,6 @@
       </div>
     </el-dialog>
 
-    <el-dialog title="修改数据类型" :visible.sync="typeDialogVisible" width="420px" append-to-body>
-      <el-select v-model="editDataType" placeholder="请选择数据类型" style="width: 100%">
-        <el-option v-for="item in dataTypes" :key="item.value" :label="item.label" :value="item.value" />
-      </el-select>
-      <div slot="footer">
-        <el-button size="small" @click="typeDialogVisible = false">取消</el-button>
-        <el-button size="small" type="primary" :loading="typeSaving" @click="saveDataType">保存</el-button>
-      </div>
-    </el-dialog>
-
     <el-dialog title="上传新版本" :visible.sync="versionDialogVisible" width="560px" append-to-body>
       <el-form ref="versionForm" :model="versionForm" :rules="versionRules" label-width="90px" size="small">
         <el-form-item label="数据集">
@@ -318,15 +350,14 @@
 </template>
 
 <script>
-import MiningNav from '../components/MiningNav'
 import {
   addDataset,
+  changeDatasetStatus,
   deleteDataset,
   deleteDatasetVersion,
   listDataset,
   listDatasetVersions,
   setCurrentDatasetVersion,
-  updateDataset,
   uploadDatasetVersion,
   getVersionDownloadUrl
 } from '@/api/mining/dataset'
@@ -340,12 +371,14 @@ import { detectDatasetType } from '@/utils/datasetType'
 
 export default {
   name: 'MiningDataset',
-  components: { MiningNav },
   data() {
     return {
       loading: false,
       queryParams: { dataType: undefined, datasetName: undefined },
-      datasetList: [],
+      archiveView: 'active',
+      allDatasetList: [],
+      expandedDatasetIds: [],
+      bulkDeleting: false,
       scenes: [],
       dataTypes: [
         { label: '图像', value: 'IMAGE' },
@@ -368,10 +401,6 @@ export default {
       sceneDialogVisible: false,
       sceneName: '',
       sceneSaving: false,
-      typeDialogVisible: false,
-      typeSaving: false,
-      editDataset: null,
-      editDataType: '',
       versionDialogVisible: false,
       versionUploading: false,
       activeDataset: null,
@@ -383,6 +412,15 @@ export default {
       },
     }
   },
+  computed: {
+    datasetList() {
+      return this.allDatasetList.filter(item => {
+        const archived = item.status === 'DELETED'
+        const purged = item.status === 'PURGED'
+        return this.archiveView === 'archived' ? archived : (!archived && !purged)
+      })
+    }
+  },
   created() {
     this.loadScenes()
     this.getList()
@@ -392,12 +430,16 @@ export default {
       this.loading = true
       listDataset(this.queryParams).then(res => {
         const rows = res.rows || res.data || []
-        this.datasetList = rows.filter(item => item.status !== 'DELETED').map(item => ({
+        this.allDatasetList = rows.map(item => ({
           ...item,
           versions: [],
           versionLoading: false
         }))
       }).finally(() => { this.loading = false })
+    },
+    handleArchiveViewChange() {
+      this.expandedDatasetIds = []
+      this.getList()
     },
     loadScenes() {
       return listDatasetScenes().then(res => { this.scenes = res.data || [] })
@@ -488,7 +530,19 @@ export default {
       })
     },
     handleExpand(row, expandedRows) {
-      if (expandedRows.some(item => item.id === row.id)) this.loadVersions(row)
+      this.expandedDatasetIds = expandedRows.map(item => item.id)
+      if (this.expandedDatasetIds.includes(row.id)) this.loadVersions(row)
+    },
+    isExpanded(row) {
+      return this.expandedDatasetIds.includes(row.id)
+    },
+    toggleVersionPanel(row) {
+      if (this.isExpanded(row)) {
+        this.expandedDatasetIds = this.expandedDatasetIds.filter(id => id !== row.id)
+        return
+      }
+      this.expandedDatasetIds = [row.id]
+      this.loadVersions(row)
     },
     loadVersions(row) {
       this.$set(row, 'versionLoading', true)
@@ -557,12 +611,13 @@ export default {
       })
     },
     deleteVersion(dataset, version) {
-      this.$confirm('确认删除版本“' + version.versionNo + '”吗？文件记录将保留。', '提示', {
+      const action = this.archiveView === 'archived' ? '删除' : '归档'
+      this.$confirm('确认' + action + '版本“' + version.versionNo + '”吗？文件记录将保留。', '提示', {
         type: 'warning'
       }).then(() => deleteDatasetVersion(dataset.id, version.id))
         .then(() => {
           this.loadVersions(dataset)
-          this.$message.success('版本已删除')
+          this.$message.success('版本已' + action)
         }).catch(() => {})
     },
     handleDeleteDataset(row) {
@@ -570,24 +625,38 @@ export default {
         type: 'warning'
       }).then(() => deleteDataset(row.id))
         .then(() => {
-          this.datasetList = this.datasetList.filter(item => item.id !== row.id)
+          this.allDatasetList = this.allDatasetList.map(item => (
+            item.id === row.id ? { ...item, status: 'DELETED' } : item
+          ))
           this.$message.success('数据集已归档')
         }).catch(() => {})
     },
-    openTypeDialog(row) {
-      this.editDataset = row
-      this.editDataType = row.dataType || 'OTHER'
-      this.typeDialogVisible = true
+    deleteArchivedDataset(row) {
+      this.$confirm('确认删除已归档数据集“' + row.datasetName + '”吗？删除后将不再显示在归档列表。', '删除数据集', {
+        type: 'warning',
+        confirmButtonText: '删除',
+        confirmButtonClass: 'el-button--danger'
+      }).then(() => changeDatasetStatus(row.id, 'PURGED'))
+        .then(() => {
+          this.allDatasetList = this.allDatasetList.filter(item => item.id !== row.id)
+          this.$message.success('已删除')
+        }).catch(() => {})
     },
-    saveDataType() {
-      if (!this.editDataset || !this.editDataType) return
-      this.typeSaving = true
-      updateDataset({ id: this.editDataset.id, dataType: this.editDataType }).then(() => {
-        this.editDataset.dataType = this.editDataType
-        this.editDataset.dataTypeSource = 'MANUAL'
-        this.typeDialogVisible = false
-        this.$message.success('数据类型已修改')
-      }).finally(() => { this.typeSaving = false })
+    deleteAllArchived() {
+      const archivedItems = this.datasetList.slice()
+      if (!archivedItems.length) return
+      this.$confirm('确认删除当前筛选下的 ' + archivedItems.length + ' 个已归档数据集吗？', '全部删除', {
+        type: 'warning',
+        confirmButtonText: '全部删除',
+        confirmButtonClass: 'el-button--danger'
+      }).then(() => {
+        this.bulkDeleting = true
+        return Promise.all(archivedItems.map(item => changeDatasetStatus(item.id, 'PURGED')))
+      }).then(() => {
+        const ids = archivedItems.map(item => item.id)
+        this.allDatasetList = this.allDatasetList.filter(item => !ids.includes(item.id))
+        this.$message.success('已删除全部归档数据集')
+      }).finally(() => { this.bulkDeleting = false }).catch(() => {})
     },
     resetQuery() {
       this.queryParams = { dataType: undefined, datasetName: undefined }
@@ -667,7 +736,6 @@ export default {
   background: #f4f7fb;
 }
 .page-head,
-.filter-card,
 .table-card {
   border: 1px solid #e7eaf3;
   border-radius: 8px;
@@ -675,19 +743,22 @@ export default {
   box-shadow: 0 10px 24px rgba(35, 43, 74, .06);
 }
 .page-head {
+  display: block;
+  padding: 18px 22px 16px;
+  background: linear-gradient(135deg, #fff 0%, #f7fbff 100%);
+}
+.page-head-main {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding: 24px 26px;
-  background: linear-gradient(135deg, #fff 0%, #f5f2ff 60%, #eef8ff 100%);
 }
 .eyebrow {
   display: inline-flex;
   padding: 5px 10px;
   border-radius: 8px;
-  background: rgba(104, 91, 238, .1);
-  color: #6554e8;
+  background: rgba(15, 118, 110, .1);
+  color: #0f766e;
   font-size: 12px;
   font-weight: 600;
 }
@@ -701,27 +772,85 @@ export default {
 .table-head h3 { margin-top: 0; font-size: 16px; }
 .page-head p,
 .table-head p { margin: 0; color: #667085; font-size: 13px; line-height: 1.7; }
-.filter-card { margin-top: 16px; padding: 18px 18px 0; }
+.page-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e7eaf3;
+}
 .query-form { display: flex; flex-wrap: wrap; align-items: center; }
+.compact-query-form { gap: 4px 8px; }
+.compact-query-form ::v-deep .el-form-item { margin-right: 0; margin-bottom: 0; }
+.compact-query-form ::v-deep .el-select,
+.compact-query-form ::v-deep .el-input { width: 180px; }
 .table-card { margin-top: 16px; padding: 18px; }
 .table-head { margin-bottom: 14px; }
 .mining-table { width: 100%; }
-.version-panel { padding: 12px 16px 18px; background: #f8fafc; }
+.hidden-expand-column ::v-deep .cell { padding: 0; }
+.mining-table ::v-deep .el-table__expand-column .cell { display: none; }
+.mining-table ::v-deep .el-table__expanded-cell[class*=cell] {
+  padding: 0;
+  background: #f8fafc;
+}
+.dataset-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.version-toggle {
+  flex: 0 0 auto;
+  color: #0f766e;
+  border-color: #b8deda;
+  background: #f1fbf9;
+}
+.version-toggle:hover,
+.version-toggle:focus {
+  color: #fff;
+  border-color: #0f766e;
+  background: #0f766e;
+}
+.dataset-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.version-panel {
+  margin: 0;
+  padding: 12px 16px 14px;
+  background: #f8fafc;
+  border-left: 3px solid #0f766e;
+  box-shadow: inset 0 1px 0 #edf1f5;
+}
 .version-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 10px;
 }
-.version-toolbar span { margin-left: 14px; color: #667085; font-size: 12px; }
+.version-title,
+.version-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.version-toolbar span { margin-left: 0; color: #667085; font-size: 12px; }
 .scene-delete { float: right; margin-top: 11px; color: #f56c6c; }
 .scene-add-option { color: #409eff; font-weight: 600; border-top: 1px solid #ebeef5; }
 .type-hint { margin-top: 5px; color: #909399; font-size: 12px; }
 .danger-text { color: var(--mono-danger); }
 @media (max-width: 760px) {
   .mining-page { padding: 16px; }
-  .page-head,
+  .page-head-main,
+  .page-tools,
   .version-toolbar { align-items: flex-start; flex-direction: column; }
+  .dataset-name-cell { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .compact-query-form ::v-deep .el-select,
+  .compact-query-form ::v-deep .el-input { width: 100%; }
 }
 </style>

@@ -1,7 +1,5 @@
 <template>
   <div class="agent-cluster-page">
-    <MiningNav />
-
     <!-- 数据加载中 -->
     <div v-loading="loading" class="page-body">
 
@@ -22,7 +20,6 @@
 </template>
 
 <script>
-import MiningNav from '../components/MiningNav'
 import HeroSection from './components/HeroSection'
 import SceneCardsRow from './components/SceneCardsRow'
 
@@ -35,7 +32,6 @@ import { listSceneCards } from '@/api/mining/scenario'
 export default {
   name: 'MiningAgentCluster',
   components: {
-    MiningNav,
     HeroSection,
     SceneCardsRow
   },

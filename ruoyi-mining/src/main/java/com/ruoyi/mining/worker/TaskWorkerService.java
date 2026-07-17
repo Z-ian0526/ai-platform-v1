@@ -135,11 +135,7 @@ public class TaskWorkerService
 
         try
         {
-            if (MiningConstants.TASK_IMAGE_BUILD.equals(taskType))
-            {
-                deploymentService.handleImageBuild(taskId, bizType, bizId);
-            }
-            else if (MiningConstants.TASK_IMAGE_VALIDATE.equals(taskType))
+            if (MiningConstants.TASK_IMAGE_VALIDATE.equals(taskType))
             {
                 deploymentService.handleImageValidate(taskId, bizType, bizId);
             }
@@ -153,7 +149,7 @@ public class TaskWorkerService
             }
             else if (MiningConstants.TASK_MODEL_REALTIME_INFER.equals(taskType))
             {
-                miningModelTestService.realtimeInfer(bizId, null, null, null, "worker");
+                miningModelTestService.processRealtimeInfer(taskId, bizId);
             }
             else if (MiningConstants.TASK_MODEL_BATCH_INFER.equals(taskType))
             {
@@ -190,4 +186,3 @@ public class TaskWorkerService
         }
     }
 }
-

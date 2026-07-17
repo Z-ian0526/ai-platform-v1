@@ -10,13 +10,17 @@ import com.ruoyi.mining.constants.MiningConstants;
 import com.ruoyi.mining.deploy.DeployResult;
 import com.ruoyi.mining.deploy.ModelDeployProvider;
 import com.ruoyi.mining.deploy.ModelDeployProviderSelector;
+import com.ruoyi.mining.deploy.ModelImageArchiveImporter;
+import com.ruoyi.mining.deploy.ModelImageRefParser;
+import com.ruoyi.mining.domain.MiningFileRecord;
 import com.ruoyi.mining.domain.MiningModel;
 import com.ruoyi.mining.domain.MiningModelApiConfig;
-import com.ruoyi.mining.domain.MiningModelBuildTask;
 import com.ruoyi.mining.domain.MiningModelDeploy;
 import com.ruoyi.mining.domain.MiningModelImage;
+import com.ruoyi.mining.domain.MiningModelVersion;
+import com.ruoyi.mining.mapper.MiningModelVersionMapper;
+import com.ruoyi.mining.service.IMiningFileRecordService;
 import com.ruoyi.mining.service.IMiningModelApiConfigService;
-import com.ruoyi.mining.service.IMiningModelBuildTaskService;
 import com.ruoyi.mining.service.IMiningModelDeployService;
 import com.ruoyi.mining.service.IMiningModelImageService;
 import com.ruoyi.mining.service.IMiningModelService;
@@ -27,12 +31,19 @@ import com.ruoyi.mining.service.IMiningTaskService;
 public class DeploymentService
 {
     private static final Logger log = LoggerFactory.getLogger(DeploymentService.class);
+    private static final String IMAGE_STATUS_PENDING_IMPORT = "PENDING_IMPORT";
 
     @Autowired
     private IMiningModelService miningModelService;
 
     @Autowired
+    private IMiningFileRecordService miningFileRecordService;
+
+    @Autowired
     private IMiningModelImageService miningModelImageService;
+
+    @Autowired
+    private MiningModelVersionMapper versionMapper;
 
     @Autowired
     private IMiningModelDeployService miningModelDeployService;
@@ -47,13 +58,13 @@ public class DeploymentService
     private IMiningTaskLogService miningTaskLogService;
 
     @Autowired
-    private MockImageBuilderService mockImageBuilderService;
-
-    @Autowired
-    private IMiningModelBuildTaskService buildTaskService;
-
-    @Autowired
     private ModelDeployProviderSelector deployProviderSelector;
+
+    @Autowired
+    private ModelImageArchiveImporter imageArchiveImporter;
+
+    @Autowired
+    private ModelImageRefParser imageRefParser;
 
     // ==================== Image Validate ====================
 
@@ -114,48 +125,6 @@ public class DeploymentService
         }
     }
 
-    // ==================== Image Build ====================
-
-    public void handleImageBuild(Long taskId, String bizType, Long buildTaskId)
-    {
-        miningTaskLogService.log(taskId, "INFO", "IMAGE_BUILD started for buildTask " + buildTaskId);
-
-        MiningModelBuildTask buildTask = buildTaskService.selectById(buildTaskId);
-        if (buildTask == null)
-        {
-            miningTaskService.processFailure(taskId, "Build task not found: " + buildTaskId);
-            return;
-        }
-
-        Long modelId = buildTask.getModelId();
-        Long versionId = buildTask.getVersionId();
-        Long imageId = buildTask.getImageId();
-
-        try
-        {
-            mockImageBuilderService.buildImage(buildTaskId, modelId, versionId, imageId);
-
-            MiningModelBuildTask result = buildTaskService.selectById(buildTaskId);
-            if (MiningConstants.BUILD_TASK_STATUS_SUCCESS.equals(result.getStatus()))
-            {
-                miningTaskLogService.log(taskId, "INFO", "IMAGE_BUILD succeeded");
-                miningTaskService.processSuccess(taskId,
-                        "{\"buildTaskId\":" + buildTaskId + ",\"status\":\"SUCCESS\"}");
-            }
-            else
-            {
-                String reason = result.getFailReason() != null ? result.getFailReason() : "Build failed";
-                miningTaskLogService.log(taskId, "ERROR", "IMAGE_BUILD failed: " + reason);
-                miningTaskService.processFailure(taskId, reason);
-            }
-        }
-        catch (Exception e)
-        {
-            miningTaskLogService.log(taskId, "ERROR", "IMAGE_BUILD error: " + e.getMessage());
-            miningTaskService.processFailure(taskId, e.getMessage());
-        }
-    }
-
     // ==================== Deploy ====================
 
     public void handleDeploy(Long taskId, String bizType, Long modelId)
@@ -179,7 +148,7 @@ public class DeploymentService
         MiningModelImage image = null;
         for (MiningModelImage item : images)
         {
-            if (MiningConstants.IMAGE_STATUS_IMAGE_READY.equals(item.getStatus()))
+            if (canDeployImage(item))
             {
                 image = item;
                 break;
@@ -188,11 +157,29 @@ public class DeploymentService
 
         if (image == null)
         {
-            String reason = "No IMAGE_READY image registered for model " + modelId;
+            String reason = "No deployable image registered for model " + modelId;
             miningTaskLogService.log(taskId, "ERROR", reason);
             miningModelService.changeStatus(modelId, MiningConstants.MODEL_STATUS_DEPLOY_FAILED, "worker");
             miningTaskService.processFailure(taskId, reason);
             return;
+        }
+
+        if (IMAGE_STATUS_PENDING_IMPORT.equals(image.getStatus()))
+        {
+            try
+            {
+                image = importPendingImage(taskId, image);
+            }
+            catch (Exception e)
+            {
+                String reason = e.getMessage();
+                miningTaskLogService.log(taskId, "ERROR", "MODEL_DEPLOY import error: " + reason);
+                markImageImportFailed(image.getId(), reason);
+                miningModelService.changeStatus(modelId,
+                        MiningConstants.MODEL_STATUS_DEPLOY_FAILED, "worker");
+                miningTaskService.processFailure(taskId, reason);
+                return;
+            }
         }
 
         ModelDeployProvider provider = deployProviderSelector.currentProvider();
@@ -251,8 +238,9 @@ public class DeploymentService
             apiConfig.setVersionId(model.getCurrentVersionId());
             apiConfig.setServiceBaseUrl(result.getServiceUrl());
             apiConfig.setApiUrl(result.getApiUrl());
-            apiConfig.setMethod("POST");
+            apiConfig.setMethod(defaultValue(image.getPredictMethod(), "POST"));
             apiConfig.setAuthType("NONE");
+            apiConfig.setRequestTemplate(image.getPredictHeaders());
             apiConfig.setTimeoutMs(60000);
             apiConfig.setRetryTimes(1);
             apiConfig.setStatus("ENABLED");
@@ -277,6 +265,56 @@ public class DeploymentService
                     MiningConstants.MODEL_STATUS_DEPLOY_FAILED, "worker");
             miningTaskService.processFailure(taskId, reason);
         }
+    }
+
+    private boolean canDeployImage(MiningModelImage image)
+    {
+        return MiningConstants.IMAGE_STATUS_IMAGE_READY.equals(image.getStatus())
+                || IMAGE_STATUS_PENDING_IMPORT.equals(image.getStatus());
+    }
+
+    private MiningModelImage importPendingImage(Long taskId, MiningModelImage image)
+    {
+        MiningModelVersion version = versionMapper.selectMiningModelVersionById(image.getVersionId());
+        if (version == null || version.getPackageFileId() == null)
+        {
+            throw new IllegalStateException("Pending image archive file not found");
+        }
+        MiningFileRecord fileRecord = miningFileRecordService.selectMiningFileRecordById(version.getPackageFileId());
+        if (fileRecord == null)
+        {
+            throw new IllegalStateException("Pending image archive file record not found: "
+                    + version.getPackageFileId());
+        }
+
+        miningTaskLogService.log(taskId, "INFO", "MODEL_DEPLOY importing image archive...");
+        ModelImageArchiveImporter.ImportResult imported = imageArchiveImporter.importArchive(fileRecord);
+        ModelImageRefParser.ImageRef parsed = imageRefParser.parseStructure(imported.getImageRef());
+
+        MiningModelImage update = new MiningModelImage();
+        update.setId(image.getId());
+        update.setRegistry("local");
+        update.setProject(parsed.getProject());
+        update.setImageName(parsed.getImageName());
+        update.setTag(parsed.getTag());
+        update.setDigest(imported.getImageId());
+        update.setStatus(MiningConstants.IMAGE_STATUS_IMAGE_READY);
+        update.setScanStatus("LOADED");
+        miningModelImageService.updateMiningModelImage(update);
+
+        miningTaskLogService.log(taskId, "INFO", "MODEL_DEPLOY image archive imported: "
+                + parsed.getImageName() + ":" + parsed.getTag());
+        return miningModelImageService.selectMiningModelImageById(image.getId());
+    }
+
+    private void markImageImportFailed(Long imageId, String reason)
+    {
+        MiningModelImage update = new MiningModelImage();
+        update.setId(imageId);
+        update.setStatus("IMPORT_FAILED");
+        update.setScanStatus("IMPORT_FAILED");
+        update.setFailReason(reason);
+        miningModelImageService.updateMiningModelImage(update);
     }
 
     // ==================== Undeploy ====================

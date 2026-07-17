@@ -8,6 +8,7 @@
     <resultMap type="MiningModel" id="MiningModelResult">
         <id property="id" column="id" />
         <result property="modelName" column="model_name" />
+        <result property="datasetSceneId" column="dataset_scene_id" />
         <result property="modelType" column="model_type" />
         <result property="owner" column="owner" />
         <result property="status" column="status" />
@@ -20,8 +21,10 @@
         <result property="updateTime" column="updated_time" />
 
         <result property="versionNo" column="version_no" />
+        <result property="datasetSceneName" column="dataset_scene_name" />
         <result property="imageFullName" column="image_full_name" />
         <result property="imageStatus" column="image_status" />
+        <result property="imageFailReason" column="image_fail_reason" />
         <result property="deployStatus" column="deploy_status" />
         <result property="deployFailReason" column="deploy_fail_reason" />
         <result property="serviceUrl" column="service_url" />
@@ -33,6 +36,7 @@
         select
             m.id,
             m.model_name,
+            m.dataset_scene_id,
             m.model_type,
             m.owner,
             m.status,
@@ -45,9 +49,11 @@
             m.updated_time,
 
             mv.version_no,
+            ds.scene_name as dataset_scene_name,
 
             mi.registry || '/' || mi.project || '/' || mi.image_name || ':' || mi.tag as image_full_name,
             mi.status as image_status,
+            mi.fail_reason as image_fail_reason,
 
             md.deploy_status as deploy_status,
             md.fail_reason as deploy_fail_reason,
@@ -59,8 +65,11 @@
                  left join mining_model_version mv
                            on m.current_version_id = mv.id
 
+                 left join mining_dataset_scene ds
+                           on m.dataset_scene_id = ds.id
+
                  left join lateral (
-            select mi2.registry, mi2.project, mi2.image_name, mi2.tag, mi2.status
+            select mi2.registry, mi2.project, mi2.image_name, mi2.tag, mi2.status, mi2.fail_reason
             from mining_model_image mi2
             where mi2.model_id = m.id
               and mi2.status != 'DISABLED'
@@ -86,7 +95,10 @@
         <include refid="selectMiningModelVo"/>
         <where>
             <if test="modelName != null and modelName != ''">
-                AND m.model_name like concat('%', #{modelName}, '%')
+                AND m.model_name like '%' || #{modelName,jdbcType=VARCHAR} || '%'
+            </if>
+            <if test="datasetSceneId != null">
+                AND m.dataset_scene_id = #{datasetSceneId}
             </if>
             <if test="modelType != null and modelType != ''">
                 AND m.model_type = #{modelType}
@@ -121,6 +133,7 @@
 
         insert into mining_model(
             model_name,
+            dataset_scene_id,
             model_type,
             owner,
             status,
@@ -134,6 +147,7 @@
         )
         values(
                   #{modelName},
+                  #{datasetSceneId},
                   #{modelType},
                   #{owner},
                   #{status},
@@ -152,9 +166,13 @@
         update mining_model
         <set>
             <if test="modelName != null">model_name = #{modelName},</if>
+            <if test="datasetSceneId != null">dataset_scene_id = #{datasetSceneId},</if>
             <if test="modelType != null">model_type = #{modelType},</if>
             <if test="owner != null">owner = #{owner},</if>
             <if test="status != null">status = #{status},</if>
+            <if test="deployStatus != null">deploy_status = #{deployStatus},</if>
+            <if test="serviceUrl != null">service_url = #{serviceUrl},</if>
+            <if test="apiUrl != null">api_url = #{apiUrl},</if>
             <if test="visibility != null">visibility = #{visibility},</if>
             <if test="currentVersionId != null">current_version_id = #{currentVersionId},</if>
             <if test="description != null">description = #{description},</if>
@@ -178,10 +196,6 @@
 
     <delete id="deleteModelIoTemplates" parameterType="Long">
         delete from mining_model_io_template where model_id = #{modelId}
-    </delete>
-
-    <delete id="deleteModelBuildTasks" parameterType="Long">
-        delete from mining_model_build_task where model_id = #{modelId}
     </delete>
 
     <delete id="deleteModelImages" parameterType="Long">

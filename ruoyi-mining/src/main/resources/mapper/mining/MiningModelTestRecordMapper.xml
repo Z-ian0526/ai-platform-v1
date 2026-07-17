@@ -6,9 +6,9 @@
         <result property="modelId" column="model_id" />
         <result property="versionId" column="version_id" />
         <result property="datasetId" column="dataset_id" />
-        <result property="inputJson" column="cast(input_json as text)" />
-        <result property="paramsJson" column="cast(params_json as text)" />
-        <result property="resultJson" column="cast(result_json as text)" />
+        <result property="inputJson" column="input_json" />
+        <result property="paramsJson" column="params_json" />
+        <result property="resultJson" column="result_json" />
         <result property="resultFileId" column="result_file_id" />
         <result property="status" column="status" />
         <result property="durationMs" column="duration_ms" />

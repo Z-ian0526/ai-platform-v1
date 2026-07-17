@@ -1,7 +1,5 @@
 <template>
   <div class="home-container">
-    <MiningNav />
-
     <section class="hero-section">
       <div class="hero-main">
         <div class="eyebrow">AI+ 矿产监管平台</div>
@@ -121,12 +119,10 @@
 </template>
 
 <script>
-import MiningNav from '../components/MiningNav'
 import { getHomeSummary } from '@/api/mining/home'
 
 export default {
   name: 'MiningHome',
-  components: { MiningNav },
   data() {
     return {
       summary: {

@@ -149,6 +149,14 @@ public class MiningTaskServiceImpl implements IMiningTaskService
             miningTaskMapper.updateMiningTask(update);
             miningTaskLogService.log(id, "WARN",
                     "Task failed, auto-retry: " + (retryCount + 1) + "/" + maxRetry + " - " + reason);
+            try
+            {
+                taskQueueService.enqueueTask(id);
+            }
+            catch (Exception e)
+            {
+                log.warn("Task {} auto-retry enqueue failed: {}", id, e.getMessage());
+            }
         }
         else
         {

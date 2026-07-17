@@ -403,9 +403,13 @@ public class MiningDatasetController extends BaseController
         }
         try (InputStream input = ossService.download(node.getObjectKey()))
         {
-            String mime = node.getMimeType() != null
-                    ? node.getMimeType() : guessMimeType(node.getFileExt());
+            String mime = resolvePreviewMimeType(node);
             response.setContentType(mime);
+            if (node.getFileSize() != null)
+            {
+                response.setContentLengthLong(node.getFileSize());
+            }
+            response.setHeader("Accept-Ranges", "bytes");
             response.setHeader("Content-Disposition",
                     "inline; filename=\"" +
                     java.net.URLEncoder.encode(node.getEntryName(), "UTF-8") + "\"");
@@ -478,8 +482,43 @@ public class MiningDatasetController extends BaseController
                 return "application/json;charset=UTF-8";
             case "csv":
                 return "text/csv;charset=UTF-8";
+            case "wav":
+                return "audio/wav";
+            case "mp3":
+                return "audio/mpeg";
+            case "flac":
+                return "audio/flac";
+            case "ogg":
+            case "opus":
+                return "audio/ogg";
+            case "m4a":
+                return "audio/mp4";
+            case "aac":
+                return "audio/aac";
+            case "webm":
+                return "audio/webm";
+            case "mp4":
+            case "m4v":
+                return "video/mp4";
+            case "mov":
+                return "video/quicktime";
+            case "docx":
+                return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "doc":
+                return "application/msword";
             default:
                 return "application/octet-stream";
         }
+    }
+
+    private String resolvePreviewMimeType(MiningDatasetVersionFileTree node)
+    {
+        String mime = node.getMimeType();
+        if (mime == null || mime.trim().isEmpty()
+                || "application/octet-stream".equalsIgnoreCase(mime.trim()))
+        {
+            return guessMimeType(node.getFileExt());
+        }
+        return mime;
     }
 }

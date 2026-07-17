@@ -1,43 +1,52 @@
 package com.ruoyi.mining.service.impl;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.mining.constants.MiningConstants;
 import com.ruoyi.mining.deploy.DeployResult;
+import com.ruoyi.mining.deploy.DeployStatusResult;
 import com.ruoyi.mining.deploy.ModelImageArchiveImporter;
 import com.ruoyi.mining.deploy.ModelImageRefParser;
 import com.ruoyi.mining.deploy.ModelDeployProvider;
 import com.ruoyi.mining.deploy.ModelDeployProviderSelector;
 import com.ruoyi.mining.domain.MiningModel;
 import com.ruoyi.mining.domain.MiningModelApiConfig;
-import com.ruoyi.mining.domain.MiningModelBuildTask;
 import com.ruoyi.mining.domain.MiningModelDeploy;
+import com.ruoyi.mining.domain.MiningDatasetScene;
 import com.ruoyi.mining.domain.MiningFileRecord;
 import com.ruoyi.mining.domain.MiningModelImage;
 import com.ruoyi.mining.domain.MiningModelIoTemplate;
 import com.ruoyi.mining.domain.MiningTask;
 import com.ruoyi.mining.mapper.MiningModelApiConfigMapper;
 import com.ruoyi.mining.mapper.MiningModelDeployMapper;
+import com.ruoyi.mining.mapper.MiningModelImageMapper;
 import com.ruoyi.mining.mapper.MiningModelMapper;
 import com.ruoyi.mining.mapper.MiningModelVersionMapper;
+import com.ruoyi.mining.mapper.MiningDatasetSceneMapper;
 import com.ruoyi.mining.domain.MiningModelVersion;
-import com.ruoyi.mining.service.IMiningModelBuildTaskService;
 import com.ruoyi.mining.service.IMiningModelVersionService;
 import com.ruoyi.mining.service.IMiningModelImageService;
 import com.ruoyi.mining.service.IMiningModelDeployService;
@@ -51,13 +60,18 @@ import com.ruoyi.mining.service.TaskQueueService;
 public class MiningModelServiceImpl implements IMiningModelService
 {
     private static final Logger log = LoggerFactory.getLogger(MiningModelServiceImpl.class);
-    private static final DateTimeFormatter BT_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final Pattern MARKDOWN_LINK_NAME = Pattern.compile("^\\[([^\\]]+)]\\([^)]+\\)$");
-    private static final String SOURCE_TYPE_ARCHIVE = "ARCHIVE";
-    private static final String SOURCE_TYPE_IMAGE_REF = "IMAGE_REF";
+    private static final String SOURCE_TYPE_ARCHIVE = MiningConstants.SOURCE_TYPE_ARCHIVE;
+    private static final String SOURCE_TYPE_IMAGE_REF = MiningConstants.SOURCE_TYPE_IMAGE_REF;
+    private static final String DEFAULT_HEALTH_PATH = "/health";
+    private static final String IMAGE_STATUS_PENDING_IMPORT = "PENDING_IMPORT";
+    private final RestTemplate runtimeHealthRestTemplate = createRuntimeHealthRestTemplate();
 
     @Autowired
     private MiningModelMapper miningModelMapper;
+
+    @Autowired
+    private MiningDatasetSceneMapper datasetSceneMapper;
 
     @Autowired
     private MiningModelVersionMapper versionMapper;
@@ -69,9 +83,6 @@ public class MiningModelServiceImpl implements IMiningModelService
     private IMiningModelImageService miningModelImageService;
 
     @Autowired
-    private IMiningModelBuildTaskService buildTaskService;
-
-    @Autowired
     private TaskQueueService taskQueueService;
 
     @Autowired
@@ -79,6 +90,9 @@ public class MiningModelServiceImpl implements IMiningModelService
 
     @Autowired
     private MiningModelDeployMapper deployMapper;
+
+    @Autowired
+    private MiningModelImageMapper imageMapper;
 
     @Autowired
     private MiningModelApiConfigMapper apiConfigMapper;
@@ -100,6 +114,13 @@ public class MiningModelServiceImpl implements IMiningModelService
 
     @Autowired
     private ModelSchemaDetector modelSchemaDetector;
+
+    @Autowired
+    private ModelImageRefParser imageRefParser;
+
+    @Autowired
+    @Lazy
+    private MiningModelServiceImpl self;
 
     @Override
     public MiningModel selectMiningModelById(Long id)
@@ -144,20 +165,29 @@ public class MiningModelServiceImpl implements IMiningModelService
 
     @Override
     @Transactional
-    public MiningModel uploadModel(String modelName, String modelType, String versionNo,
-            Integer containerPort, String healthCheckPath, String predictPath,
-            String inputSchema, String outputSchema, String sourceType, String imageRef,
-            MultipartFile file, String createBy)
+    public MiningModel uploadModel(String modelName, String description, Long datasetSceneId, String modelType, String versionNo,
+            Integer containerPort, Double cpuLimit, String memoryLimit, Integer gpuCount, String gpuDeviceIds,
+            String healthCheckPath, String predictPath, String predictMethod, String predictHeaders, String inputSchema, String outputSchema,
+            String sourceType, String imageRef, MultipartFile file, String createBy)
     {
         String normalizedName = normalizeModelName(modelName);
+        validateDatasetScene(datasetSceneId);
         String normalizedSourceType = normalizeSourceType(sourceType);
         int servicePort = containerPort == null || containerPort <= 0 ? 8000 : containerPort;
+        Double normalizedCpuLimit = normalizeCpuLimit(cpuLimit);
+        String normalizedMemoryLimit = normalizeMemoryLimit(memoryLimit);
+        String normalizedGpuDeviceIds = normalizeGpuDeviceIds(gpuDeviceIds);
+        Integer normalizedGpuCount = normalizeGpuCount(gpuCount, normalizedGpuDeviceIds);
         String normalizedHealthPath = normalizePath(healthCheckPath, "/health");
         String normalizedPredictPath = normalizePath(predictPath, "/predict");
+        String normalizedPredictMethod = normalizePredictMethod(predictMethod);
+        String normalizedPredictHeaders = normalizeHeaderJson(predictHeaders);
         String normalizedVersion = versionNo == null || versionNo.trim().isEmpty() ? "1.0.0" : versionNo.trim();
 
         MiningModel model = new MiningModel();
         model.setModelName(normalizedName);
+        model.setDescription(description);
+        model.setDatasetSceneId(datasetSceneId);
         model.setModelType(modelType);
         model.setStatus(MiningConstants.MODEL_STATUS_UPLOADED);
         model.setVisibility("PUBLIC");
@@ -165,68 +195,194 @@ public class MiningModelServiceImpl implements IMiningModelService
         miningModelMapper.insertMiningModel(model);
 
         MiningFileRecord fileRecord = null;
-        try
+        Long packageFileId = null;
+        if (SOURCE_TYPE_ARCHIVE.equals(normalizedSourceType))
         {
-            Long packageFileId = null;
-            if (SOURCE_TYPE_ARCHIVE.equals(normalizedSourceType))
-            {
-                validateImageArchive(file);
-                fileRecord = miningFileRecordService.uploadFile(file, "MODEL_IMAGE_ARCHIVE", model.getId(), createBy);
-                packageFileId = fileRecord.getId();
-            }
+            validateImageArchive(file);
+            fileRecord = miningFileRecordService.uploadFile(file, "MODEL_IMAGE_ARCHIVE", model.getId(), createBy);
+            packageFileId = fileRecord.getId();
+        }
 
-            com.ruoyi.mining.domain.MiningModelVersion version = versionService.createVersion(
-                    model.getId(), normalizedVersion, packageFileId, createBy);
+        com.ruoyi.mining.domain.MiningModelVersion version = versionService.createVersion(
+                model.getId(), normalizedVersion, packageFileId, createBy);
 
-            MiningModelImage image = SOURCE_TYPE_IMAGE_REF.equals(normalizedSourceType)
-                    ? createImageFromRef(model.getId(), version.getId(), imageRef, servicePort,
-                            normalizedHealthPath, normalizedPredictPath, createBy)
-                    : createImageFromArchive(model.getId(), version.getId(), fileRecord, servicePort,
-                            normalizedHealthPath, normalizedPredictPath, createBy);
+        MiningModelImage image = SOURCE_TYPE_ARCHIVE.equals(normalizedSourceType)
+                ? createPendingImportImage(model.getId(), version.getId(), servicePort,
+                        normalizedHealthPath, normalizedPredictPath, normalizedPredictMethod,
+                        normalizedPredictHeaders, createBy)
+                : createImageFromRef(model.getId(), version.getId(), imageRef, servicePort,
+                        normalizedHealthPath, normalizedPredictPath, normalizedPredictMethod,
+                        normalizedPredictHeaders, createBy);
+        miningModelImageService.insertMiningModelImage(image);
 
-            miningModelImageService.insertMiningModelImage(image);
+        MiningModelIoTemplate template = new MiningModelIoTemplate();
+        template.setModelId(model.getId());
+        template.setVersionId(version.getId());
+        template.setInputSchema(normalizeJson(inputSchema));
+        template.setOutputSchema(normalizeJson(outputSchema));
+        template.setExampleRequest("{}");
+        template.setExampleResponse("{}");
+        ioTemplateService.saveOrUpdate(template);
 
-            MiningModelIoTemplate template = new MiningModelIoTemplate();
-            template.setModelId(model.getId());
-            template.setVersionId(version.getId());
-            template.setInputSchema(normalizeJson(inputSchema));
-            template.setOutputSchema(normalizeJson(outputSchema));
-            template.setExampleRequest("{}");
-            template.setExampleResponse("{}");
-            ioTemplateService.saveOrUpdate(template);
-
+        if (SOURCE_TYPE_ARCHIVE.equals(normalizedSourceType) && fileRecord != null)
+        {
+            Long modelId = model.getId();
+            Long versionId = version.getId();
+            Long fileRecordId = fileRecord.getId();
+            runAfterCommit(() -> self.asyncArchiveDeploy(modelId, versionId, fileRecordId,
+                    servicePort, normalizedHealthPath, normalizedPredictPath,
+                    normalizedPredictMethod, normalizedPredictHeaders,
+                    normalizedCpuLimit, normalizedMemoryLimit, normalizedGpuCount,
+                    normalizedGpuDeviceIds, createBy));
+        }
+        else
+        {
             changeStatus(model.getId(), MiningConstants.MODEL_STATUS_IMAGE_READY, createBy);
-            deployNow(model.getId(), createBy);
-            return miningModelMapper.selectMiningModelById(model.getId());
+            Long modelId = model.getId();
+            runAfterCommit(() -> self.asyncDeploy(modelId, normalizedCpuLimit, normalizedMemoryLimit,
+                    normalizedGpuCount, normalizedGpuDeviceIds, createBy));
         }
-        catch (RuntimeException e)
-        {
-            if (fileRecord != null && fileRecord.getId() != null)
-            {
-                miningFileRecordService.deleteMiningFileRecordById(fileRecord.getId());
-            }
-            throw e;
-        }
+        return miningModelMapper.selectMiningModelById(model.getId());
     }
 
-    private MiningModelImage createImageFromArchive(Long modelId, Long versionId, MiningFileRecord fileRecord,
-            int servicePort, String healthCheckPath, String predictPath, String createBy)
+    private MiningModelImage createPendingImportImage(Long modelId, Long versionId,
+            int servicePort, String healthCheckPath, String predictPath, String predictMethod,
+            String predictHeaders, String createBy)
     {
-        changeStatus(modelId, "IMPORTING", createBy);
-        ModelImageArchiveImporter.ImportResult imported = imageArchiveImporter.importArchive(fileRecord);
-        String[] imageParts = splitImageRef(imported.getImageRef());
-
         MiningModelImage image = new MiningModelImage();
         image.setModelId(modelId);
         image.setVersionId(versionId);
         image.setRegistry("local");
         image.setProject("archive");
-        image.setImageName(imageParts[0]);
-        image.setTag(imageParts[1]);
+        image.setImageName("pending-import-" + modelId + "-" + versionId);
+        image.setTag("latest");
+        image.setPort(servicePort);
+        image.setHealthCheckPath(healthCheckPath);
+        image.setPredictPath(predictPath);
+        image.setPredictMethod(predictMethod);
+        image.setPredictHeaders(predictHeaders);
+        image.setStatus(IMAGE_STATUS_PENDING_IMPORT);
+        image.setScanStatus("UPLOADED");
+        image.setCreateBy(createBy);
+        return image;
+    }
+
+    @Async("modelDeployExecutor")
+    public void asyncArchiveDeploy(Long modelId, Long versionId, Long fileRecordId,
+            int servicePort, String healthCheckPath, String predictPath,
+            String predictMethod, String predictHeaders,
+            Double cpuLimit, String memoryLimit, Integer gpuCount, String gpuDeviceIds, String createBy)
+    {
+        try
+        {
+            log.info("Async archive deploy started for model {}", modelId);
+            changeStatus(modelId, "IMPORTING", createBy);
+
+            MiningFileRecord fileRecord = miningFileRecordService.selectMiningFileRecordById(fileRecordId);
+            if (fileRecord == null)
+            {
+                markImageFailed(modelId, versionId, "IMPORT_FAILED", "Image archive file record not found");
+                changeStatus(modelId, MiningConstants.MODEL_STATUS_DEPLOY_FAILED, createBy);
+                return;
+            }
+
+            ModelImageArchiveImporter.ImportResult imported = imageArchiveImporter.importArchive(fileRecord);
+            ModelImageRefParser.ImageRef parsed = imageRefParser.parseStructure(imported.getImageRef());
+
+            MiningModelImage update = new MiningModelImage();
+            update.setModelId(modelId);
+            update.setVersionId(versionId);
+            update.setRegistry("local");
+            update.setProject(emptyIfNull(parsed.getProject()));
+            update.setImageName(parsed.getImageName());
+            update.setTag(parsed.getTag());
+            update.setDigest(imported.getImageId());
+            update.setPort(servicePort);
+            update.setHealthCheckPath(healthCheckPath);
+            update.setPredictPath(predictPath);
+            update.setPredictMethod(predictMethod);
+            update.setPredictHeaders(predictHeaders);
+            update.setStatus(MiningConstants.IMAGE_STATUS_IMAGE_READY);
+            update.setScanStatus("LOADED");
+            update.setCreateBy(createBy);
+
+            List<MiningModelImage> images = miningModelImageService.selectMiningModelImageByModelId(modelId);
+            for (MiningModelImage image : images)
+            {
+                if (IMAGE_STATUS_PENDING_IMPORT.equals(image.getStatus())
+                        || (image.getVersionId() != null && image.getVersionId().equals(versionId)))
+                {
+                    update.setId(image.getId());
+                    imageMapper.updateLoadedImageInfo(update);
+                    break;
+                }
+            }
+
+            if (update.getId() == null)
+            {
+                miningModelImageService.insertMiningModelImage(update);
+            }
+
+            changeStatus(modelId, MiningConstants.MODEL_STATUS_IMAGE_READY, createBy);
+            self.asyncDeploy(modelId, cpuLimit, memoryLimit, gpuCount, gpuDeviceIds, createBy);
+        }
+        catch (Exception e)
+        {
+            log.error("Async archive deploy failed for model {}: {}", modelId, e.getMessage(), e);
+            markImageFailed(modelId, versionId, "IMPORT_FAILED", e.getMessage());
+            changeStatus(modelId, MiningConstants.MODEL_STATUS_DEPLOY_FAILED, createBy);
+        }
+    }
+
+    @Async("modelDeployExecutor")
+    public void asyncDeploy(Long modelId, Double cpuLimit, String memoryLimit,
+            Integer gpuCount, String gpuDeviceIds, String createBy)
+    {
+        try
+        {
+            log.info("Async deploy started for model {}", modelId);
+            deployNowInternal(modelId, createBy, false, cpuLimit, memoryLimit, gpuCount, gpuDeviceIds);
+        }
+        catch (Exception e)
+        {
+            log.error("Async deploy failed for model {}: {}", modelId, e.getMessage(), e);
+        }
+    }
+
+    @Async("modelDeployExecutor")
+    public void asyncDetectSchema(Long modelId, Long versionId, String serviceUrl, String apiUrl)
+    {
+        try
+        {
+            modelSchemaDetector.detectIfMissing(modelId, versionId, serviceUrl, apiUrl, 1, 0);
+        }
+        catch (Exception e)
+        {
+            log.warn("Async schema detection skipped for model {}: {}", modelId, e.getMessage());
+        }
+    }
+
+    private MiningModelImage createImageFromArchive(Long modelId, Long versionId, MiningFileRecord fileRecord,
+            int servicePort, String healthCheckPath, String predictPath, String predictMethod,
+            String predictHeaders, String createBy)
+    {
+        changeStatus(modelId, "IMPORTING", createBy);
+        ModelImageArchiveImporter.ImportResult imported = imageArchiveImporter.importArchive(fileRecord);
+        ModelImageRefParser.ImageRef parsed = imageRefParser.parseStructure(imported.getImageRef());
+
+        MiningModelImage image = new MiningModelImage();
+        image.setModelId(modelId);
+        image.setVersionId(versionId);
+        image.setRegistry("local");
+        image.setProject(emptyIfNull(parsed.getProject()));
+        image.setImageName(parsed.getImageName());
+        image.setTag(parsed.getTag());
         image.setDigest(imported.getImageId());
         image.setPort(servicePort);
         image.setHealthCheckPath(healthCheckPath);
         image.setPredictPath(predictPath);
+        image.setPredictMethod(predictMethod);
+        image.setPredictHeaders(predictHeaders);
         image.setStatus(MiningConstants.IMAGE_STATUS_IMAGE_READY);
         image.setScanStatus("LOADED");
         image.setCreateBy(createBy);
@@ -234,21 +390,24 @@ public class MiningModelServiceImpl implements IMiningModelService
     }
 
     private MiningModelImage createImageFromRef(Long modelId, Long versionId, String imageRef,
-            int servicePort, String healthCheckPath, String predictPath, String createBy)
+            int servicePort, String healthCheckPath, String predictPath, String predictMethod,
+            String predictHeaders, String createBy)
     {
-        ModelImageRefParser.ImageRef parsed = new ModelImageRefParser().parse(imageRef);
+        ModelImageRefParser.ImageRef parsed = imageRefParser.parse(imageRef);
 
         MiningModelImage image = new MiningModelImage();
         image.setModelId(modelId);
         image.setVersionId(versionId);
         image.setRegistry(parsed.getRegistry());
-        image.setProject(parsed.getProject());
+        image.setProject(emptyIfNull(parsed.getProject()));
         image.setImageName(parsed.getImageName());
         image.setTag(parsed.getTag());
         image.setDigest(parsed.getDigest());
         image.setPort(servicePort);
         image.setHealthCheckPath(healthCheckPath);
         image.setPredictPath(predictPath);
+        image.setPredictMethod(predictMethod);
+        image.setPredictHeaders(predictHeaders);
         image.setStatus(MiningConstants.IMAGE_STATUS_IMAGE_READY);
         image.setScanStatus("REGISTERED");
         image.setCreateBy(createBy);
@@ -270,74 +429,11 @@ public class MiningModelServiceImpl implements IMiningModelService
         miningModelMapper.deleteModelDeploys(id);
         miningModelMapper.deleteModelApiConfigs(id);
         miningModelMapper.deleteModelIoTemplates(id);
-        miningModelMapper.deleteModelBuildTasks(id);
         miningModelMapper.deleteModelTestRecords(id);
         miningModelMapper.clearDatasetCallModelReferences(id);
         miningModelMapper.deleteModelImages(id);
         miningModelMapper.deleteModelVersions(id);
         return miningModelMapper.deleteMiningModelById(id);
-    }
-
-    @Override
-    public MiningTask createParseTask(Long id, String createBy)
-    {
-        return createModelTask(id, createBy, MiningConstants.TASK_MODEL_PACKAGE_PARSE,
-                MiningConstants.MODEL_STATUS_PENDING_PARSE);
-    }
-
-    @Override
-    public MiningTask createImageValidateTask(Long id, String createBy)
-    {
-        return createModelTask(id, createBy, MiningConstants.TASK_IMAGE_VALIDATE,
-                MiningConstants.MODEL_STATUS_PENDING_IMAGE_VALIDATE);
-    }
-
-    @Override
-    public MiningTask createImageBuildTask(Long id, String createBy)
-    {
-        MiningModel model = miningModelMapper.selectMiningModelById(id);
-        if (model == null)
-        {
-            throw new ServiceException("Model does not exist");
-        }
-
-        List<MiningModelImage> images = miningModelImageService.selectMiningModelImageByModelId(id);
-        if (images.isEmpty())
-        {
-            throw new ServiceException("No image registered for this model. Please register a Harbor image first.");
-        }
-
-        MiningModelImage image = images.get(0);
-
-        // Create build task record
-        MiningModelBuildTask buildTask = new MiningModelBuildTask();
-        buildTask.setTaskNo(generateBuildTaskNo());
-        buildTask.setModelId(id);
-        buildTask.setVersionId(ensureCurrentVersionId(id, createBy));
-        buildTask.setImageId(image.getId());
-        buildTask.setStatus(MiningConstants.BUILD_TASK_STATUS_PENDING);
-        buildTask.setCreateBy(createBy);
-        buildTaskService.create(buildTask);
-
-        // Set model to IMAGE_BUILDING and image to BUILDING
-        changeStatus(id, MiningConstants.MODEL_STATUS_IMAGE_BUILDING, createBy);
-
-        MiningModelImage imgUpdate = new MiningModelImage();
-        imgUpdate.setId(image.getId());
-        imgUpdate.setStatus(MiningConstants.IMAGE_STATUS_BUILDING);
-        miningModelImageService.updateMiningModelImage(imgUpdate);
-
-        // Create generic task for worker consumption
-        MiningTask task = miningTaskService.createTask(MiningConstants.TASK_IMAGE_BUILD,
-                "BUILD_TASK", buildTask.getId(), createBy);
-
-        // Enqueue to Redis Stream
-        taskQueueService.enqueueTask(task.getId());
-
-        log.info("Image build task created: buildTaskId={}, modelId={}, imageId={}",
-                buildTask.getId(), id, image.getId());
-
-        return task;
     }
 
     @Override
@@ -363,13 +459,13 @@ public class MiningModelServiceImpl implements IMiningModelService
     @Override
     public Map<String, Object> deployNow(Long id, String createBy)
     {
-        return deployNowInternal(id, createBy, false);
+        return deployNowInternal(id, createBy, false, null, null, null, null);
     }
 
     @Override
     public Map<String, Object> redeployNow(Long id, String createBy)
     {
-        return deployNowInternal(id, createBy, true);
+        return deployNowInternal(id, createBy, true, null, null, null, null);
     }
 
     @Override
@@ -421,6 +517,56 @@ public class MiningModelServiceImpl implements IMiningModelService
     }
 
     @Override
+    public MiningModel syncRuntimeStatus(Long id, boolean autoStart, String updateBy)
+    {
+        MiningModel model = miningModelMapper.selectMiningModelById(id);
+        if (model == null || !MiningConstants.MODEL_STATUS_RUNNING.equals(model.getDeployStatus()))
+        {
+            return model;
+        }
+
+        DeployStatusResult statusResult = deployProviderSelector.currentProvider().status(id);
+        if (!Boolean.TRUE.equals(statusResult.getSuccess()) || !isProviderRunning(statusResult.getStatus()))
+        {
+            if (autoStart)
+            {
+                DeployResult startResult = deployProviderSelector.currentProvider().restart(id);
+                if (Boolean.TRUE.equals(startResult.getSuccess()))
+                {
+                    updateRuntimeState(id, MiningConstants.MODEL_STATUS_RUNNING, "HEALTHY",
+                            "ENABLED", updateBy, startResult);
+                    updateRuntimeUrls(id, updateBy, startResult);
+                    return miningModelMapper.selectMiningModelById(id);
+                }
+                updateRuntimeState(id, MiningConstants.MODEL_STATUS_STOPPED, "STOPPED",
+                        "DISABLED", updateBy, startResult);
+                throw new ServiceException("Model service is not actually running. Auto start failed: "
+                        + normalizeDeployError(startResult));
+            }
+
+            DeployResult stoppedResult = new DeployResult();
+            stoppedResult.setDeployLog(statusResult.getDeployLog());
+            stoppedResult.setFailReason(defaultValue(statusResult.getFailReason(), statusResult.getMessage()));
+            updateRuntimeState(id, MiningConstants.MODEL_STATUS_STOPPED, "STOPPED",
+                    "DISABLED", updateBy, stoppedResult);
+            return miningModelMapper.selectMiningModelById(id);
+        }
+
+        if (!isHealthy(model, id))
+        {
+            DeployResult unhealthyResult = new DeployResult();
+            unhealthyResult.setDeployLog(statusResult.getDeployLog());
+            unhealthyResult.setFailReason("Model container is running, but health check failed");
+            updateRuntimeState(id, MiningConstants.MODEL_STATUS_DEPLOY_FAILED, "UNHEALTHY",
+                    "DISABLED", updateBy, unhealthyResult);
+            return miningModelMapper.selectMiningModelById(id);
+        }
+
+        markLastHealthCheck(id, updateBy, "HEALTHY", null);
+        return miningModelMapper.selectMiningModelById(id);
+    }
+
+    @Override
     public Map<String, Object> detectIoTemplate(Long id, String updateBy)
     {
         MiningModel model = miningModelMapper.selectMiningModelById(id);
@@ -446,7 +592,8 @@ public class MiningModelServiceImpl implements IMiningModelService
         return data;
     }
 
-    private Map<String, Object> deployNowInternal(Long id, String createBy, boolean restart)
+    public Map<String, Object> deployNowInternal(Long id, String createBy, boolean restart,
+            Double cpuLimit, String memoryLimit, Integer gpuCount, String gpuDeviceIds)
     {
         MiningModel model = miningModelMapper.selectMiningModelById(id);
         if (model == null)
@@ -459,7 +606,8 @@ public class MiningModelServiceImpl implements IMiningModelService
         MiningModelImage image = findReadyImage(id);
         ModelDeployProvider provider = deployProviderSelector.currentProvider();
         String deployMode = deployProviderSelector.currentMode();
-        MiningModelDeploy deploy = createDeployRecord(model, image, createBy, deployMode);
+        MiningModelDeploy deploy = createDeployRecord(model, image, createBy, deployMode,
+                cpuLimit, memoryLimit, gpuCount, gpuDeviceIds);
         changeStatus(id, MiningConstants.MODEL_STATUS_DEPLOYING, createBy);
 
         DeployResult result = null;
@@ -495,15 +643,14 @@ public class MiningModelServiceImpl implements IMiningModelService
             config.setVersionId(model.getCurrentVersionId());
             config.setServiceBaseUrl(result.getServiceUrl());
             config.setApiUrl(result.getApiUrl());
-            config.setMethod("POST");
+            config.setMethod(defaultValue(image.getPredictMethod(), "POST"));
             config.setAuthType("NONE");
+            config.setRequestTemplate(image.getPredictHeaders());
             config.setTimeoutMs(60000);
             config.setRetryTimes(1);
             config.setStatus("ENABLED");
             config.setCreateBy(createBy);
             saveOrUpdateApiConfig(config);
-            modelSchemaDetector.detectIfMissing(id, model.getCurrentVersionId(),
-                    result.getServiceUrl(), result.getApiUrl());
 
             MiningModelImage imageUpdate = new MiningModelImage();
             imageUpdate.setId(image.getId());
@@ -519,6 +666,7 @@ public class MiningModelServiceImpl implements IMiningModelService
             miningModelMapper.updateMiningModel(modelUrlUpdate);
 
             changeStatus(id, MiningConstants.MODEL_STATUS_RUNNING, createBy);
+            self.asyncDetectSchema(id, model.getCurrentVersionId(), result.getServiceUrl(), result.getApiUrl());
 
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("deployMode", result.getDeployMode());
@@ -567,36 +715,47 @@ public class MiningModelServiceImpl implements IMiningModelService
         log.info("Model {} status: {} -> {}", id, model.getStatus(), newStatus);
     }
 
-    @Override
-    public MiningModelImage registerImage(Long modelId, String registry, String project,
-            String imageName, String tag, String digest, Integer port, String healthCheckPath,
-            String predictPath, String createBy)
+    private void runAfterCommit(Runnable action)
     {
-        MiningModel model = miningModelMapper.selectMiningModelById(modelId);
-        if (model == null)
+        if (TransactionSynchronizationManager.isSynchronizationActive())
         {
-            throw new ServiceException("Model does not exist");
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit()
+                {
+                    action.run();
+                }
+            });
+            return;
         }
+        action.run();
+    }
 
-        MiningModelImage image = new MiningModelImage();
-        image.setModelId(modelId);
-        image.setVersionId(model.getCurrentVersionId());
-        image.setRegistry(registry);
-        image.setProject(project);
-        image.setImageName(imageName);
-        image.setTag(tag);
-        image.setDigest(digest);
-        image.setPort(port);
-        image.setHealthCheckPath(healthCheckPath);
-        image.setPredictPath(predictPath);
-        image.setStatus("PENDING");
-        image.setScanStatus("PENDING");
-        miningModelImageService.insertMiningModelImage(image);
+    private void markImageFailed(Long modelId, Long versionId, String status, String reason)
+    {
+        List<MiningModelImage> images = miningModelImageService.selectMiningModelImageByModelId(modelId);
+        for (MiningModelImage image : images)
+        {
+            if (image.getVersionId() != null && image.getVersionId().equals(versionId))
+            {
+                MiningModelImage update = new MiningModelImage();
+                update.setId(image.getId());
+                update.setStatus(status);
+                update.setFailReason(truncateReason(reason));
+                miningModelImageService.updateMiningModelImage(update);
+                return;
+            }
+        }
+    }
 
-        log.info("Registered image for model {}: {}/{}/{}:{}",
-                modelId, registry, project, imageName, tag);
-
-        return image;
+    private String truncateReason(String reason)
+    {
+        if (reason == null || reason.trim().isEmpty())
+        {
+            return "Unknown error";
+        }
+        return reason.length() > 2000 ? reason.substring(0, 2000) : reason;
     }
 
     @Override
@@ -643,8 +802,9 @@ public class MiningModelServiceImpl implements IMiningModelService
     }
 
     private MiningModelDeploy createDeployRecord(MiningModel model, MiningModelImage image, String createBy,
-            String deployMode)
+            String deployMode, Double cpuLimit, String memoryLimit, Integer gpuCount, String gpuDeviceIds)
     {
+        MiningModelDeploy previous = deployMapper.selectByModelId(model.getId());
         MiningModelDeploy deploy = new MiningModelDeploy();
         deploy.setModelId(model.getId());
         deploy.setVersionId(model.getCurrentVersionId());
@@ -654,9 +814,83 @@ public class MiningModelServiceImpl implements IMiningModelService
         deploy.setNamespace(deployProviderSelector.currentNamespace());
         deploy.setDeployStatus(MiningConstants.MODEL_STATUS_DEPLOYING);
         deploy.setContainerName(deployProviderSelector.serviceName(model.getId()));
+        deploy.setCpuLimit(cpuLimit != null ? cpuLimit : (previous == null ? null : previous.getCpuLimit()));
+        deploy.setMemoryLimit(memoryLimit != null ? memoryLimit : (previous == null ? null : previous.getMemoryLimit()));
+        deploy.setGpuCount(gpuCount != null ? gpuCount : (previous == null ? null : previous.getGpuCount()));
+        deploy.setGpuDeviceIds(gpuDeviceIds != null ? gpuDeviceIds : (previous == null ? null : previous.getGpuDeviceIds()));
         deploy.setCreateBy(createBy);
         deployMapper.insertMiningModelDeploy(deploy);
         return deploy;
+    }
+
+    private void validateDatasetScene(Long datasetSceneId)
+    {
+        if (datasetSceneId == null)
+        {
+            throw new ServiceException("请选择模型使用场景");
+        }
+        MiningDatasetScene scene = datasetSceneMapper.selectMiningDatasetSceneById(datasetSceneId);
+        if (scene == null || !"0".equals(scene.getStatus()))
+        {
+            throw new ServiceException("模型使用场景不存在或已停用");
+        }
+    }
+
+    private Double normalizeCpuLimit(Double cpuLimit)
+    {
+        double value = cpuLimit == null ? 1D : cpuLimit;
+        if (value <= 0D || value > 128D)
+        {
+            throw new ServiceException("CPU 数量必须大于 0 且不超过 128");
+        }
+        return value;
+    }
+
+    private String normalizeMemoryLimit(String memoryLimit)
+    {
+        String value = memoryLimit == null ? "" : memoryLimit.trim().toLowerCase();
+        if (value.isEmpty())
+        {
+            return null;
+        }
+        if (!value.matches("[1-9][0-9]*(m|g|mi|gi)"))
+        {
+            throw new ServiceException("内存大小格式不正确，例如 512m、2g、4gi");
+        }
+        return value;
+    }
+
+    private String normalizeGpuDeviceIds(String gpuDeviceIds)
+    {
+        String value = gpuDeviceIds == null ? "" : gpuDeviceIds.trim();
+        if (value.isEmpty())
+        {
+            return null;
+        }
+        if (!value.matches("[0-9]+(,[0-9]+)*"))
+        {
+            throw new ServiceException("GPU 设备编号格式不正确，例如 0,1,3");
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        for (String id : value.split(","))
+        {
+            ids.add(id);
+        }
+        if (ids.size() > 16)
+        {
+            throw new ServiceException("GPU 设备数量不能超过 16");
+        }
+        return String.join(",", ids);
+    }
+
+    private Integer normalizeGpuCount(Integer gpuCount, String gpuDeviceIds)
+    {
+        int value = gpuDeviceIds == null ? (gpuCount == null ? 0 : gpuCount) : gpuDeviceIds.split(",").length;
+        if (value < 0 || value > 16)
+        {
+            throw new ServiceException("GPU 数量不能小于 0 且不超过 16");
+        }
+        return value;
     }
 
     private void saveOrUpdateApiConfig(MiningModelApiConfig config)
@@ -700,6 +934,122 @@ public class MiningModelServiceImpl implements IMiningModelService
         }
     }
 
+    private void updateRuntimeUrls(Long modelId, String updateBy, DeployResult result)
+    {
+        if (result == null)
+        {
+            return;
+        }
+        MiningModelDeploy deploy = deployMapper.selectByModelId(modelId);
+        if (deploy != null)
+        {
+            MiningModelDeploy deployUpdate = new MiningModelDeploy();
+            deployUpdate.setId(deploy.getId());
+            deployUpdate.setServiceUrl(result.getServiceUrl());
+            deployUpdate.setApiUrl(result.getApiUrl());
+            deployUpdate.setContainerName(result.getContainerName());
+            deployUpdate.setHostPort(result.getPort());
+            deployUpdate.setUpdateBy(updateBy);
+            deployMapper.updateMiningModelDeploy(deployUpdate);
+        }
+
+        MiningModelApiConfig config = apiConfigMapper.selectConfigByModelId(modelId);
+        if (config != null)
+        {
+            config.setServiceBaseUrl(result.getServiceUrl());
+            config.setApiUrl(result.getApiUrl());
+            config.setStatus("ENABLED");
+            config.setUpdateBy(updateBy);
+            apiConfigMapper.updateMiningModelApiConfig(config);
+        }
+    }
+
+    private void markLastHealthCheck(Long modelId, String updateBy, String healthStatus, String deployLog)
+    {
+        MiningModelDeploy deploy = deployMapper.selectByModelId(modelId);
+        if (deploy == null)
+        {
+            return;
+        }
+        MiningModelDeploy update = new MiningModelDeploy();
+        update.setId(deploy.getId());
+        update.setHealthStatus(healthStatus);
+        update.setDeployLog(deployLog);
+        update.setLastHealthCheckTime(new Date());
+        update.setUpdateBy(updateBy);
+        deployMapper.updateMiningModelDeploy(update);
+    }
+
+    private boolean isProviderRunning(String status)
+    {
+        return status != null && "running".equalsIgnoreCase(status.trim());
+    }
+
+    private boolean isHealthy(MiningModel model, Long modelId)
+    {
+        String serviceUrl = model.getServiceUrl();
+        if (serviceUrl == null || serviceUrl.trim().isEmpty())
+        {
+            return false;
+        }
+        String healthPath = DEFAULT_HEALTH_PATH;
+        MiningModelImage image = null;
+        try
+        {
+            image = findReadyImage(modelId);
+            healthPath = normalizePath(image.getHealthCheckPath(), DEFAULT_HEALTH_PATH);
+        }
+        catch (Exception e)
+        {
+            log.warn("Runtime health check uses default path for model {}: {}", modelId, e.getMessage());
+        }
+        for (String candidatePath : healthCheckPaths(healthPath))
+        {
+            try
+            {
+                ResponseEntity<String> response = runtimeHealthRestTemplate.getForEntity(
+                        serviceUrl + candidatePath, String.class);
+                if (response.getStatusCode().is2xxSuccessful())
+                {
+                    if (image != null && !candidatePath.equals(healthPath))
+                    {
+                        MiningModelImage update = new MiningModelImage();
+                        update.setId(image.getId());
+                        update.setHealthCheckPath(candidatePath);
+                        miningModelImageService.updateMiningModelImage(update);
+                    }
+                    return true;
+                }
+            }
+            catch (Exception e)
+            {
+                log.warn("Runtime health check failed for model {} path {}: {}",
+                        modelId, candidatePath, e.getMessage());
+            }
+        }
+        return false;
+    }
+
+    private List<String> healthCheckPaths(String configuredHealthPath)
+    {
+        Set<String> paths = new LinkedHashSet<>();
+        paths.add(normalizePath(configuredHealthPath, DEFAULT_HEALTH_PATH));
+        paths.add(DEFAULT_HEALTH_PATH);
+        paths.add("/ping");
+        paths.add("/ready");
+        paths.add("/");
+        paths.add("/api/health");
+        return new ArrayList<>(paths);
+    }
+
+    private static RestTemplate createRuntimeHealthRestTemplate()
+    {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(1500);
+        factory.setReadTimeout(1500);
+        return new RestTemplate(factory);
+    }
+
     private void recordDeployFailure(MiningModelDeploy deploy, String updateBy, String deployLog, String reason)
     {
         MiningModelDeploy update = new MiningModelDeploy();
@@ -740,10 +1090,10 @@ public class MiningModelServiceImpl implements IMiningModelService
     private String normalizeSourceType(String value)
     {
         String type = value == null || value.trim().isEmpty()
-                ? SOURCE_TYPE_ARCHIVE : value.trim().toUpperCase();
+                ? SOURCE_TYPE_IMAGE_REF : value.trim().toUpperCase();
         if (!SOURCE_TYPE_ARCHIVE.equals(type) && !SOURCE_TYPE_IMAGE_REF.equals(type))
         {
-            throw new ServiceException("Unsupported model image source type");
+            throw new ServiceException("Unsupported model source type");
         }
         return type;
     }
@@ -762,10 +1112,42 @@ public class MiningModelServiceImpl implements IMiningModelService
         }
     }
 
+    private String emptyIfNull(String value)
+    {
+        return value == null ? "" : value;
+    }
+
     private String normalizePath(String value, String defaultValue)
     {
         String path = value == null || value.trim().isEmpty() ? defaultValue : value.trim();
         return path.startsWith("/") ? path : "/" + path;
+    }
+
+    private String normalizePredictMethod(String value)
+    {
+        String method = value == null || value.trim().isEmpty() ? "POST" : value.trim().toUpperCase();
+        if (!"GET".equals(method) && !"POST".equals(method))
+        {
+            throw new ServiceException("Predict method must be GET or POST");
+        }
+        return method;
+    }
+
+    private String normalizeHeaderJson(String value)
+    {
+        if (value == null || value.trim().isEmpty())
+        {
+            return null;
+        }
+        try
+        {
+            com.alibaba.fastjson2.JSON.parseObject(value);
+            return value.trim();
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("Predict headers must be valid JSON object");
+        }
     }
 
     private String normalizeJson(String value)
@@ -804,17 +1186,6 @@ public class MiningModelServiceImpl implements IMiningModelService
             throw new ServiceException("Model name cannot contain a file path or image archive name");
         }
         return name;
-    }
-
-    private String[] splitImageRef(String imageRef)
-    {
-        int slash = imageRef.lastIndexOf('/');
-        int colon = imageRef.lastIndexOf(':');
-        if (colon <= slash)
-        {
-            return new String[] { imageRef, "latest" };
-        }
-        return new String[] { imageRef.substring(0, colon), imageRef.substring(colon + 1) };
     }
 
     /**
@@ -862,9 +1233,4 @@ public class MiningModelServiceImpl implements IMiningModelService
         return newVer.getId();
     }
 
-    private String generateBuildTaskNo()
-    {
-        return "BT" + LocalDateTime.now().format(BT_FORMATTER)
-                + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
-    }
 }

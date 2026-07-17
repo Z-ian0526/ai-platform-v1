@@ -21,8 +21,6 @@ public interface MiningModelMapper
 
     public int deleteModelIoTemplates(Long modelId);
 
-    public int deleteModelBuildTasks(Long modelId);
-
     public int deleteModelImages(Long modelId);
 
     public int deleteModelVersions(Long modelId);

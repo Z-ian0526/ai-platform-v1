@@ -1,10 +1,13 @@
 <template>
   <el-form ref="form" :model="localValue" :rules="rules" label-position="top" class="schema-form">
     <template v-for="field in fields">
-      <el-form-item :key="field.key" :label="field.label" :prop="field.key">
-        <div v-if="field.description" class="field-description">
-          {{ field.description }}
-        </div>
+      <el-form-item :key="field.key" :prop="field.key" class="schema-field">
+        <template slot="label">
+          <span>{{ field.label }}</span>
+          <el-tooltip v-if="field.description" :content="field.description" placement="top" effect="light">
+            <i class="el-icon-question field-help" />
+          </el-tooltip>
+        </template>
 
         <dynamic-schema-form
           v-if="field.schema.type === 'object'"
@@ -36,33 +39,74 @@
           @input="setField(field.key, $event)"
         />
 
+        <div v-else-if="isRatioNumber(field.schema)" class="ratio-control">
+          <el-slider
+            :value="numberValue(localValue[field.key], field.schema.default)"
+            :min="field.schema.minimum"
+            :max="field.schema.maximum"
+            :step="field.schema.multipleOf || 0.01"
+            @input="setField(field.key, $event)"
+          />
+          <el-input-number
+            :value="numberValue(localValue[field.key], field.schema.default)"
+            :min="field.schema.minimum"
+            :max="field.schema.maximum"
+            :step="field.schema.multipleOf || 0.01"
+            :precision="2"
+            controls-position="right"
+            @input="setField(field.key, $event)"
+          />
+        </div>
+
         <el-input-number
           v-else-if="field.schema.type === 'number' || field.schema.type === 'integer'"
           :value="localValue[field.key]"
           :min="field.schema.minimum"
           :max="field.schema.maximum"
-          :step="field.schema.type === 'integer' ? 1 : (field.schema.multipleOf || 0.1)"
+          :step="numericStep(field.schema)"
           controls-position="right"
           @input="setField(field.key, $event)"
         />
 
         <el-upload
           v-else-if="isFileField(field.schema)"
+          :key="field.key + '-' + (uploadResetMap[field.key] || 0)"
+          class="file-card-upload"
           action="#"
+          :accept="fileAccept(field.schema)"
           :auto-upload="false"
           :limit="1"
-          :show-file-list="true"
+          :show-file-list="false"
           :on-change="file => readFile(field.key, file)"
-          :on-remove="() => setField(field.key, '')"
+          :on-exceed="files => replaceFile(field.key, files[0])"
+          :on-remove="() => removeFile(field.key)"
         >
-          <el-button size="small" icon="el-icon-upload2">选择文件</el-button>
-          <div slot="tip" class="el-upload__tip">文件将转为 Base64 后提交给模型。</div>
+          <div class="file-input-card">
+            <div v-if="filePreviewMap[field.key] && isImageField(field.schema)" class="file-thumb">
+              <img :src="filePreviewMap[field.key].url" :alt="filePreviewMap[field.key].name">
+            </div>
+            <div v-else class="file-thumb file-thumb-empty">
+              <i :class="isImageField(field.schema) ? 'el-icon-picture-outline' : 'el-icon-document'" />
+            </div>
+            <div class="file-meta">
+              <strong>{{ filePreviewMap[field.key] ? filePreviewMap[field.key].name : fileButtonText(field.schema) }}</strong>
+              <span>{{ filePreviewMap[field.key] ? formatFileSize(filePreviewMap[field.key].size) : fileTipText(field.schema) }}</span>
+            </div>
+            <div class="file-actions">
+              <el-button size="mini" plain>{{ filePreviewMap[field.key] ? '更换' : '上传' }}</el-button>
+              <el-button
+                v-if="filePreviewMap[field.key]"
+                size="mini"
+                type="text"
+                @click.stop.prevent="removeFile(field.key)"
+              >
+                移除
+              </el-button>
+            </div>
+          </div>
         </el-upload>
 
-        <div
-          v-else-if="isNumericArray(field.schema)"
-          class="numeric-array"
-        >
+        <div v-else-if="isNumericArray(field.schema)" class="numeric-array">
           <div
             v-for="index in arrayLength(field.key, field.schema)"
             :key="field.key + '-' + index"
@@ -130,19 +174,24 @@ export default {
   data() {
     return {
       localValue: {},
-      arrayText: {}
+      arrayText: {},
+      filePreviewMap: {},
+      uploadResetMap: {}
     }
   },
   computed: {
     fields() {
       const properties = this.schema.properties || {}
-      return Object.keys(properties).map(key => ({
-        key,
-        schema: properties[key] || {},
-        label: this.safeText(properties[key].title, key),
-        description: this.safeText(properties[key].description, ''),
-        placeholder: this.safeText(properties[key].placeholder, '请输入' + this.safeText(properties[key].title, key))
-      }))
+      return Object.keys(properties).map(key => {
+        const field = properties[key] || {}
+        return {
+          key,
+          schema: field,
+          label: this.safeText(field.title, key),
+          description: this.safeText(field.description, ''),
+          placeholder: this.safeText(field.placeholder, '请输入' + this.safeText(field.title, key))
+        }
+      })
     },
     rules() {
       const required = this.schema.required || []
@@ -173,9 +222,7 @@ export default {
         if (result[field.key] === undefined && field.schema.default !== undefined) {
           result[field.key] = field.schema.default
         }
-        if (field.schema.type === 'object' && !result[field.key]) {
-          result[field.key] = {}
-        }
+        if (field.schema.type === 'object' && !result[field.key]) result[field.key] = {}
         if (field.schema.type === 'array') {
           const values = Array.isArray(result[field.key]) ? [...result[field.key]] : []
           while (values.length < (field.schema.minItems || 0)) {
@@ -259,24 +306,93 @@ export default {
       if (!schema) return 0.1
       return schema.type === 'integer' ? 1 : (schema.multipleOf || 0.1)
     },
+    numberValue(value, fallback) {
+      if (typeof value === 'number') return value
+      if (typeof fallback === 'number') return fallback
+      return 0
+    },
+    isRatioNumber(schema) {
+      return (schema.type === 'number' || schema.type === 'integer') &&
+        schema.minimum === 0 && schema.maximum === 1
+    },
     validate() {
       return new Promise(resolve => {
         this.$refs.form.validate(valid => resolve(valid))
       })
     },
     isFileField(schema) {
-      return schema.format === 'byte' || schema.format === 'binary' || schema.contentEncoding === 'base64'
+      const format = this.schemaText(schema.format)
+      const encoding = this.schemaText(schema.contentEncoding)
+      const mediaType = this.schemaText(schema.contentMediaType)
+      return format === 'byte' ||
+        format === 'binary' ||
+        format === 'base64' ||
+        encoding === 'base64' ||
+        mediaType.startsWith('image/')
+    },
+    fileAccept(schema) {
+      const mediaType = this.schemaText(schema.contentMediaType)
+      if (mediaType && mediaType !== 'application/octet-stream' && mediaType !== 'image/*') return mediaType
+      return this.isImageField(schema) ? 'image/*' : undefined
+    },
+    isImageField(schema) {
+      const mediaType = this.schemaText(schema.contentMediaType)
+      const format = this.schemaText(schema.format)
+      const title = this.schemaText(schema.title)
+      const description = this.schemaText(schema.description)
+      return mediaType.startsWith('image/') ||
+        format === 'image' ||
+        /image|img|图像|图片/.test(title + description)
+    },
+    fileButtonText(schema) {
+      return this.isImageField(schema) ? '选择图片' : '选择文件'
+    },
+    fileTipText(schema) {
+      if (this.isImageField(schema)) return 'JPG / PNG'
+      const mediaType = this.schemaText(schema.contentMediaType)
+      return mediaType && mediaType !== 'application/octet-stream' ? mediaType : '文件'
+    },
+    schemaText(value) {
+      return typeof value === 'string' ? value.trim().toLowerCase() : ''
     },
     isLongText(schema) {
       return schema.format === 'textarea' || schema.maxLength > 120
     },
     readFile(key, file) {
+      const rawFile = file && file.raw ? file.raw : file
+      if (!rawFile) return
       const reader = new FileReader()
       reader.onload = event => {
         const dataUrl = event.target.result || ''
+        this.$set(this.filePreviewMap, key, {
+          name: file.name || rawFile.name || 'file',
+          size: file.size || rawFile.size || 0,
+          url: dataUrl
+        })
         this.setField(key, dataUrl.indexOf(',') >= 0 ? dataUrl.split(',')[1] : dataUrl)
       }
-      reader.readAsDataURL(file.raw)
+      reader.readAsDataURL(rawFile)
+    },
+    replaceFile(key, rawFile) {
+      this.resetUpload(key)
+      this.$nextTick(() => {
+        this.readFile(key, rawFile)
+        this.resetUpload(key)
+      })
+    },
+    removeFile(key) {
+      this.$delete(this.filePreviewMap, key)
+      this.setField(key, '')
+      this.resetUpload(key)
+    },
+    resetUpload(key) {
+      this.$set(this.uploadResetMap, key, (this.uploadResetMap[key] || 0) + 1)
+    },
+    formatFileSize(size) {
+      if (!size) return '已选择'
+      if (size < 1024) return size + ' B'
+      if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB'
+      return (size / 1024 / 1024).toFixed(1) + ' MB'
     }
   }
 }
@@ -286,17 +402,99 @@ export default {
 .schema-form { width: 100%; }
 .schema-form >>> .el-form-item { margin-bottom: 16px; }
 .schema-form >>> .el-form-item__label {
-  padding-bottom: 5px;
-  color: #344054;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 6px;
+  color: #2f3a4c;
   font-size: 13px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 .schema-form >>> .el-select,
 .schema-form >>> .el-input-number { width: 100%; }
 .schema-form >>> .el-input__inner,
-.schema-form >>> .el-textarea__inner { border-radius: 7px; background: #fafbfc; }
-.field-description { margin: -2px 0 7px; color: #8a93a5; font-size: 11px; line-height: 1.5; }
+.schema-form >>> .el-textarea__inner {
+  border-color: #e3e8ef;
+  border-radius: 7px;
+  background: #fbfcfe;
+}
+.field-help {
+  color: #98a2b3;
+  font-size: 13px;
+  cursor: help;
+}
+.ratio-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: 14px;
+  align-items: center;
+}
+.ratio-control >>> .el-slider__runway { margin: 14px 0; }
+.file-card-upload { width: 100%; }
+.file-card-upload >>> .el-upload {
+  width: 100%;
+  text-align: left;
+}
+.file-input-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  border: 1px solid #e3e8ef;
+  border-radius: 9px;
+  background: #fbfcfe;
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.file-input-card:hover {
+  border-color: #129080;
+  background: #f7fffd;
+  box-shadow: 0 8px 18px rgba(15, 118, 110, .07);
+}
+.file-thumb {
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #f2f4f7;
+}
+.file-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.file-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #98a2b3;
+  font-size: 20px;
+}
+.file-meta { min-width: 0; }
+.file-meta strong {
+  display: block;
+  overflow: hidden;
+  color: #1f2a44;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-meta span {
+  display: block;
+  margin-top: 4px;
+  color: #8a93a5;
+  font-size: 12px;
+}
+.file-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
 .numeric-array {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -311,12 +509,15 @@ export default {
 .numeric-array-control { display: flex; align-items: center; gap: 6px; }
 .numeric-array-control >>> .el-input-number { flex: 1; width: 100%; }
 .schema-form .schema-form {
-  padding: 14px 14px 1px;
+  padding: 13px 13px 1px;
   border: 1px solid #e8ebf2;
   border-radius: 8px;
   background: #fafbfe;
 }
 @media (max-width: 640px) {
-  .numeric-array { grid-template-columns: 1fr; }
+  .numeric-array,
+  .ratio-control { grid-template-columns: 1fr; }
+  .file-input-card { grid-template-columns: 48px minmax(0, 1fr); }
+  .file-actions { grid-column: 2; }
 }
 </style>

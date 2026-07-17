@@ -8,14 +8,18 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.core.StreamOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import com.ruoyi.mining.constants.MiningConstants;
 
 import jakarta.annotation.PostConstruct;
+import java.util.concurrent.Executor;
 
 @Configuration
 @EnableScheduling
+@EnableAsync
 public class StreamConfig
 {
     private static final Logger log = LoggerFactory.getLogger(StreamConfig.class);
@@ -27,6 +31,18 @@ public class StreamConfig
     public StreamOperations<String, Object, Object> streamOperations()
     {
         return stringRedisTemplate.opsForStream();
+    }
+
+    @Bean("modelDeployExecutor")
+    public Executor modelDeployExecutor()
+    {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(20);
+        executor.setThreadNamePrefix("model-deploy-");
+        executor.initialize();
+        return executor;
     }
 
     @PostConstruct

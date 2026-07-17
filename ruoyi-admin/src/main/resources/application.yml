@@ -58,9 +58,9 @@ spring:
   servlet:
     multipart:
       # 鍗曚釜鏂囦欢澶у皬
-      max-file-size: 512MB
+      max-file-size: 2048MB
       # 璁剧疆鎬讳笂浼犵殑鏂囦欢澶у皬
-      max-request-size: 1024MB
+      max-request-size: 2048MB
   jackson:
     time-zone: GMT+8
     date-format: yyyy-MM-dd HH:mm:ss
@@ -152,11 +152,6 @@ platform:
   model:
     default-timeout-ms: 60000
     default-retry-times: 1
-  harbor:
-    endpoint: ${HARBOR_ENDPOINT:}
-    project: ${HARBOR_PROJECT:mining}
-    username: ${HARBOR_USERNAME:}
-    password: ${HARBOR_PASSWORD:}
   deploy:
     mode: ${MODEL_DEPLOY_MODE:deploy-service-api}
     docker-host: ${DOCKER_HOST:}
@@ -167,15 +162,12 @@ platform:
 mining:
   deploy:
     mode: docker
-    harbor:
-      registry: harbor.example.com
-      project: mining
     docker:
       enabled: true
       host: localhost
       base-port: 18000
       network: bridge
-      deploy-timeout-seconds: 60
+      deploy-timeout-seconds: 180
       config-dir: ${MINING_DOCKER_CONFIG_DIR:}
     k8s:
       enabled: false
@@ -197,4 +189,3 @@ xss:
   excludes: /system/notice
   # 鍖归厤閾炬帴
   urlPatterns: /system/*,/monitor/*,/tool/*,/mining/*
-

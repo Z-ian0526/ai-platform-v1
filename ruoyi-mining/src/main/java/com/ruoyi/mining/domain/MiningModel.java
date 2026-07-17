@@ -8,6 +8,7 @@ public class MiningModel extends BaseEntity
 
     private Long id;
     private String modelName;
+    private Long datasetSceneId;
     private String modelType;
     private String owner;
     private String status;
@@ -17,8 +18,11 @@ public class MiningModel extends BaseEntity
 
     // Transient fields from joined tables
     private String versionNo;
+    private String datasetSceneName;
     private String imageFullName;
     private String imageStatus;
+    private String imageFailReason;
+    private String buildFailReason;
     private String deployStatus;
     private String deployFailReason;
     private String serviceUrl;
@@ -28,6 +32,8 @@ public class MiningModel extends BaseEntity
     public void setId(Long id) { this.id = id; }
     public String getModelName() { return modelName; }
     public void setModelName(String modelName) { this.modelName = modelName; }
+    public Long getDatasetSceneId() { return datasetSceneId; }
+    public void setDatasetSceneId(Long datasetSceneId) { this.datasetSceneId = datasetSceneId; }
     public String getModelType() { return modelType; }
     public void setModelType(String modelType) { this.modelType = modelType; }
     public String getOwner() { return owner; }
@@ -43,10 +49,16 @@ public class MiningModel extends BaseEntity
 
     public String getVersionNo() { return versionNo; }
     public void setVersionNo(String versionNo) { this.versionNo = versionNo; }
+    public String getDatasetSceneName() { return datasetSceneName; }
+    public void setDatasetSceneName(String datasetSceneName) { this.datasetSceneName = datasetSceneName; }
     public String getImageFullName() { return imageFullName; }
     public void setImageFullName(String imageFullName) { this.imageFullName = imageFullName; }
     public String getImageStatus() { return imageStatus; }
     public void setImageStatus(String imageStatus) { this.imageStatus = imageStatus; }
+    public String getImageFailReason() { return imageFailReason; }
+    public void setImageFailReason(String imageFailReason) { this.imageFailReason = imageFailReason; }
+    public String getBuildFailReason() { return buildFailReason; }
+    public void setBuildFailReason(String buildFailReason) { this.buildFailReason = buildFailReason; }
     public String getDeployStatus() { return deployStatus; }
     public void setDeployStatus(String deployStatus) { this.deployStatus = deployStatus; }
     public String getDeployFailReason() { return deployFailReason; }

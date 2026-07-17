@@ -13,5 +13,7 @@ public interface MiningModelImageMapper
 
     public int updateMiningModelImage(MiningModelImage miningModelImage);
 
+    public int updateLoadedImageInfo(MiningModelImage miningModelImage);
+
     public List<MiningModelImage> selectMiningModelImageByModelId(Long modelId);
 }

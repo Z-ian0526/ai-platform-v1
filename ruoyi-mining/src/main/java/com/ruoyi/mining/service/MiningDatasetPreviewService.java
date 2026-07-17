@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.common.exception.ServiceException;
@@ -21,9 +23,10 @@ import com.ruoyi.mining.mapper.MiningDatasetVersionFileTreeMapper;
 @Service
 public class MiningDatasetPreviewService
 {
-    private static final int SAMPLE_IMAGE_FILES  = 6;
-    private static final int SAMPLE_TEXT_FILES   = 3;
-    private static final int SAMPLE_TEXT_LINES   = 50;
+    private static final int SAMPLE_IMAGE_FILES  = 2;
+    private static final int SAMPLE_TEXT_FILES   = 2;
+    private static final int SAMPLE_FILES_PER_TYPE = 2;
+    private static final int SAMPLE_TEXT_LINES   = 30;
     private static final int MAX_TABLE_ROWS      = 100;
     private static final int MAX_TABLE_COLUMNS   = 30;
 
@@ -108,6 +111,16 @@ public class MiningDatasetPreviewService
                 result.put("previewType", "IMAGE");
                 result.put("fileTreeId", node.getId());
             }
+            else if (isAudioExt(ext))
+            {
+                result.put("previewType", "AUDIO");
+                result.put("fileTreeId", node.getId());
+            }
+            else if (isVideoExt(ext))
+            {
+                result.put("previewType", "VIDEO");
+                result.put("fileTreeId", node.getId());
+            }
             else if ("csv".equals(ext))
             {
                 result.put("previewType", "TABLE");
@@ -122,6 +135,17 @@ public class MiningDatasetPreviewService
             {
                 result.put("previewType", "TEXT");
                 result.put("text", readText(input));
+            }
+            else if ("docx".equals(ext))
+            {
+                result.put("previewType", "WORD");
+                result.put("text", readDocx(input));
+            }
+            else if ("doc".equals(ext))
+            {
+                result.put("previewType", "WORD");
+                result.put("text", "");
+                result.put("message", "DOC 格式暂不支持在线解析，可下载文件查看。");
             }
             else
             {
@@ -161,53 +185,82 @@ public class MiningDatasetPreviewService
     private Map<String, Object> buildSamples(List<MiningDatasetVersionFileTree> tree)
     {
         Map<String, Object> samples = new LinkedHashMap<>();
+        List<Map<String, Object>> items = new ArrayList<>();
+        Map<String, Integer> typeCounts = new LinkedHashMap<>();
 
-        // 图片样本
-        List<MiningDatasetVersionFileTree> images = tree.stream()
-                .filter(n -> "FILE".equals(n.getEntryType()) && n.getFileExt() != null
-                        && isImageExt(n.getFileExt().toLowerCase()))
-                .limit(SAMPLE_IMAGE_FILES).collect(Collectors.toList());
-        if (!images.isEmpty())
+        for (MiningDatasetVersionFileTree node : tree)
         {
-            List<Map<String, Object>> imgSamples = new ArrayList<>();
-            for (MiningDatasetVersionFileTree img : images)
+            if (!"FILE".equals(node.getEntryType()) || node.getFileExt() == null)
             {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("name", img.getEntryName());
-                m.put("path", img.getEntryPath());
-                m.put("fileTreeId", img.getId());
-                imgSamples.add(m);
+                continue;
             }
-            samples.put("images", imgSamples);
+            String type = resolveSampleType(node.getFileExt());
+            int count = typeCounts.getOrDefault(type, 0);
+            if (count >= SAMPLE_FILES_PER_TYPE)
+            {
+                continue;
+            }
+            typeCounts.put(type, count + 1);
+            items.add(buildSampleItem(node, type));
         }
 
-        // 文本样本
-        List<MiningDatasetVersionFileTree> texts = tree.stream()
-                .filter(n -> "FILE".equals(n.getEntryType()) && n.getFileExt() != null
-                        && isTextExt(n.getFileExt().toLowerCase()))
-                .limit(SAMPLE_TEXT_FILES).collect(Collectors.toList());
-        if (!texts.isEmpty())
-        {
-            List<Map<String, Object>> textSamples = new ArrayList<>();
-            for (MiningDatasetVersionFileTree txt : texts)
-            {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("name", txt.getEntryName());
-                m.put("path", txt.getEntryPath());
-                try (InputStream is = ossService.download(txt.getObjectKey()))
-                {
-                    m.put("preview", readText(is));
-                }
-                catch (Exception e)
-                {
-                    m.put("preview", "(读取失败) " + e.getMessage());
-                }
-                textSamples.add(m);
-            }
-            samples.put("texts", textSamples);
-        }
-
+        samples.put("items", items);
+        samples.put("images", items.stream()
+                .filter(item -> "IMAGE".equals(item.get("type")))
+                .limit(SAMPLE_IMAGE_FILES)
+                .collect(Collectors.toList()));
+        samples.put("texts", items.stream()
+                .filter(item -> "TEXT".equals(item.get("type")))
+                .limit(SAMPLE_TEXT_FILES)
+                .collect(Collectors.toList()));
         return samples;
+    }
+
+    private Map<String, Object> buildSampleItem(MiningDatasetVersionFileTree node, String type)
+    {
+        Map<String, Object> sample = new LinkedHashMap<>();
+        sample.put("type", type);
+        sample.put("ext", node.getFileExt());
+        sample.put("name", node.getEntryName());
+        sample.put("path", node.getEntryPath());
+        sample.put("fileTreeId", node.getId());
+        sample.put("fileSize", node.getFileSize());
+        if ("TEXT".equals(type))
+        {
+            try (InputStream is = ossService.download(node.getObjectKey()))
+            {
+                sample.put("preview", readText(is));
+            }
+            catch (Exception e)
+            {
+                sample.put("preview", "(读取失败) " + e.getMessage());
+            }
+        }
+        else if ("TABLE".equals(type))
+        {
+            try (InputStream is = ossService.download(node.getObjectKey()))
+            {
+                String ext = node.getFileExt() == null ? "" : node.getFileExt().toLowerCase();
+                sample.put("rows", "csv".equals(ext) ? readCsv(is) : readWorkbook(is));
+            }
+            catch (Exception e)
+            {
+                sample.put("preview", "(读取失败) " + e.getMessage());
+            }
+        }
+        return sample;
+    }
+
+    private String resolveSampleType(String ext)
+    {
+        String e = ext == null ? "" : ext.toLowerCase();
+        if (isImageExt(e)) return "IMAGE";
+        if (isAudioExt(e)) return "AUDIO";
+        if (isVideoExt(e)) return "VIDEO";
+        if (isTableExt(e)) return "TABLE";
+        if (isTextExt(e)) return "TEXT";
+        if (isWordExt(e)) return "WORD";
+        return "FILE";
     }
 
     // ---- 文件读取 ----
@@ -264,6 +317,25 @@ public class MiningDatasetPreviewService
         return sb.toString();
     }
 
+    private String readDocx(InputStream input) throws Exception
+    {
+        StringBuilder sb = new StringBuilder();
+        try (XWPFDocument doc = new XWPFDocument(input))
+        {
+            int count = 0;
+            for (XWPFParagraph paragraph : doc.getParagraphs())
+            {
+                if (count++ >= SAMPLE_TEXT_LINES) break;
+                String text = paragraph.getText();
+                if (text != null && !text.isBlank())
+                {
+                    sb.append(text).append('\n');
+                }
+            }
+        }
+        return sb.length() == 0 ? "(DOCX 中未读取到可预览文本)" : sb.toString();
+    }
+
     // ---- 类型判断 ----
 
     private boolean isImageExt(String e)
@@ -271,9 +343,29 @@ public class MiningDatasetPreviewService
         return Set.of("jpg","jpeg","png","gif","webp","bmp","tif","tiff").contains(e);
     }
 
+    private boolean isAudioExt(String e)
+    {
+        return Set.of("wav","mp3","flac","ogg","m4a","aac","opus","webm").contains(e);
+    }
+
+    private boolean isVideoExt(String e)
+    {
+        return Set.of("mp4","m4v","mov","webm").contains(e);
+    }
+
+    private boolean isTableExt(String e)
+    {
+        return Set.of("csv","xlsx","xls").contains(e);
+    }
+
     private boolean isTextExt(String e)
     {
         return Set.of("txt","json","jsonl","xml","yaml","yml","md","conll","conllu",
                 "ann","brat","rst","cfg").contains(e);
+    }
+
+    private boolean isWordExt(String e)
+    {
+        return Set.of("docx","doc").contains(e);
     }
 }

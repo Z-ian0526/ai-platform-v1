@@ -48,7 +48,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectMiningDatasetList" parameterType="MiningDataset" resultMap="MiningDatasetResult">
         <include refid="selectMiningDatasetVo"/>
         <where>
-            <if test="datasetName != null and datasetName != ''">AND d.dataset_name like concat('%', #{datasetName}, '%')</if>
+            <if test="datasetName != null and datasetName != ''">AND d.dataset_name like '%' || #{datasetName,jdbcType=VARCHAR} || '%'</if>
             <if test="sceneCode != null and sceneCode != ''">AND d.scene_code = #{sceneCode}</if>
             <if test="dataType != null and dataType != ''">AND d.data_type = #{dataType}</if>
             <if test="datasetSceneId != null">AND d.dataset_scene_id = #{datasetSceneId}</if>

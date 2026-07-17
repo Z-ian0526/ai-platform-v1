@@ -79,9 +79,11 @@ public class ModelSchemaDetector
                 template.setModelId(modelId);
                 template.setVersionId(versionId);
                 template.setInputSchema(inputMissing
-                        ? defaultSchema(detected.inputSchema) : existing.getInputSchema());
+                        ? schemaWithMeta(defaultSchema(detected.inputSchema), detected.taskType, "detected")
+                        : existing.getInputSchema());
                 template.setOutputSchema(outputMissing
-                        ? defaultSchema(detected.outputSchema) : existing.getOutputSchema());
+                        ? schemaWithMeta(defaultSchema(detected.outputSchema), detected.taskType, "detected")
+                        : existing.getOutputSchema());
                 template.setExampleRequest("{}");
                 template.setExampleResponse("{}");
                 ioTemplateService.saveOrUpdate(template);
@@ -127,7 +129,8 @@ public class ModelSchemaDetector
             }
             String input = schemaText(response.get("inputSchema"));
             String output = schemaText(response.get("outputSchema"));
-            return hasSchema(input) || hasSchema(output) ? new DetectedSchema(input, output) : null;
+            String taskType = response.getString("taskType");
+            return hasSchema(input) || hasSchema(output) ? new DetectedSchema(input, output, taskType) : null;
         }
         catch (Exception e)
         {
@@ -154,7 +157,8 @@ public class ModelSchemaDetector
             JSONObject output = responseSchema(operation.getJSONObject("responses"));
             return new DetectedSchema(
                     schemaText(resolveRefs(input, document, new HashSet<>())),
-                    schemaText(resolveRefs(output, document, new HashSet<>())));
+                    schemaText(resolveRefs(output, document, new HashSet<>())),
+                    null);
         }
         catch (Exception e)
         {
@@ -269,6 +273,35 @@ public class ModelSchemaDetector
         return hasSchema(schema) ? schema : "{}";
     }
 
+    private String schemaWithMeta(String schema, String taskType, String source)
+    {
+        if (!hasSchema(schema))
+        {
+            return "{}";
+        }
+        try
+        {
+            JSONObject object = JSON.parseObject(schema);
+            if (object == null || object.isEmpty())
+            {
+                return schema;
+            }
+            if (source != null && !source.trim().isEmpty())
+            {
+                object.putIfAbsent("x-template-source", source);
+            }
+            if (taskType != null && !taskType.trim().isEmpty())
+            {
+                object.putIfAbsent("x-task-type", taskType.trim());
+            }
+            return JSON.toJSONString(object);
+        }
+        catch (Exception e)
+        {
+            return schema;
+        }
+    }
+
     private String trimSlash(String value)
     {
         return value == null ? "" : value.replaceAll("/+$", "");
@@ -278,11 +311,13 @@ public class ModelSchemaDetector
     {
         private final String inputSchema;
         private final String outputSchema;
+        private final String taskType;
 
-        private DetectedSchema(String inputSchema, String outputSchema)
+        private DetectedSchema(String inputSchema, String outputSchema, String taskType)
         {
             this.inputSchema = inputSchema;
             this.outputSchema = outputSchema;
+            this.taskType = taskType;
         }
     }
 

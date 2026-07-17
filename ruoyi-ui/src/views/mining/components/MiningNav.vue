@@ -4,7 +4,7 @@
       <img
         class="brand-logo"
         src="@/assets/logo/institute-logo-full.png"
-        alt="重庆地质矿产研究院"
+        alt="Logo"
       >
     </div>
     <nav class="nav-links">
@@ -22,18 +22,17 @@ export default {
   data() {
     return {
       navItems: [
-        { label: '首页', path: '/mining/home', icon: 'el-icon-house' },
-        { label: '数据集管理', path: '/mining/dataset', icon: 'el-icon-folder-opened' },
-        { label: '模型管理', path: '/mining/model', icon: 'el-icon-cpu' },
-        { label: '模型试验场', path: '/mining/model-test', icon: 'el-icon-video-play' },
-        { label: '智能体集群', path: '/mining/agent', icon: 'el-icon-s-grid' },
-        { label: 'Harbor配置', path: '/mining/harbor', icon: 'el-icon-setting' }
+        { label: "首页", path: "/mining/home", icon: "el-icon-house" },
+        { label: "数据集管理", path: "/mining/dataset", icon: "el-icon-folder-opened" },
+        { label: "推理模型管理", path: "/mining/model", icon: "el-icon-cpu" },
+        { label: "模型试验场", path: "/mining/model-test", icon: "el-icon-video-play" },
+        { label: "智能体集群", path: "/mining/agent", icon: "el-icon-s-grid" }
       ]
     }
   },
   methods: {
     isActive(item) {
-      return this.$route.path === item.path || this.$route.path.indexOf(item.path + '/') === 0
+      return this.$route.path === item.path || this.$route.path.indexOf(item.path + "/") === 0
     }
   }
 }

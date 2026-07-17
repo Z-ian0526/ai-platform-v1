@@ -8,7 +8,7 @@ export function getModel(modelId) {
   return request({ url: '/mining/model/' + modelId, method: 'get' })
 }
 
-export function uploadModel(data, config = {}) {
+export function uploadModel(data) {
   return request({
     url: '/mining/model/upload',
     method: 'post',
@@ -17,8 +17,7 @@ export function uploadModel(data, config = {}) {
     headers: {
       'Content-Type': 'multipart/form-data',
       repeatSubmit: false
-    },
-    ...config
+    }
   })
 }
 
@@ -32,18 +31,6 @@ export function deleteModel(modelId) {
 
 export function changeModelStatus(modelId, status) {
   return request({ url: '/mining/model/' + modelId + '/status', method: 'put', params: { status } })
-}
-
-export function parseModel(modelId) {
-  return request({ url: '/mining/model/' + modelId + '/parse', method: 'post' })
-}
-
-export function registerImage(modelId, params) {
-  return request({ url: '/mining/model/' + modelId + '/image', method: 'post', params })
-}
-
-export function listImages(modelId) {
-  return request({ url: '/mining/model/' + modelId + '/images', method: 'get' })
 }
 
 export function getApiConfig(modelId) {
@@ -84,14 +71,6 @@ export function stopModel(modelId) {
 
 export function startModel(modelId) {
   return request({ url: '/mining/model/' + modelId + '/start', method: 'post', timeout: 90000 })
-}
-
-export function buildModel(modelId) {
-  return request({ url: '/mining/model/' + modelId + '/build', method: 'post' })
-}
-
-export function getBuildTasks(modelId) {
-  return request({ url: '/mining/model/build/list', method: 'get', params: { modelId } })
 }
 
 export function getDeployList(modelId) {

@@ -24,7 +24,7 @@
         v-for="(model, index) in filteredModels"
         :key="model.id"
         class="model-card"
-        :class="{ disabled: model.deployStatus !== 'RUNNING' }"
+        :class="{ disabled: effectiveStatus(model) !== 'RUNNING' }"
         @click="$emit('select', model)"
       >
         <span class="card-index">{{ padIndex(index + 1) }}</span>
@@ -35,11 +35,12 @@
           <el-tag size="mini" effect="plain">{{ model.modelType || '通用模型' }}</el-tag>
           <el-tag
             size="mini"
-            :type="model.deployStatus === 'RUNNING' ? 'success' : 'info'"
+            :type="statusType(effectiveStatus(model))"
           >
-            {{ model.deployStatus === 'RUNNING' ? '运行中' : '未部署' }}
+            {{ statusText(effectiveStatus(model)) }}
           </el-tag>
         </div>
+        <p v-if="statusReason(model)" class="fail-reason">{{ statusReason(model) }}</p>
         <div class="card-meta">
           <span><i class="el-icon-user" /> {{ model.owner || model.createBy || '平台模型' }}</span>
           <span><i class="el-icon-collection-tag" /> {{ model.versionNo || 'v1.0.0' }}</span>
@@ -109,6 +110,36 @@ export default {
         return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14V8l5-7 5 7v6"/><line x1="1" y1="8" x2="15" y2="8"/></svg>'
       }
       return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><polygon points="11,9 15,9 13,15 9,15"/></svg>'
+    },
+    effectiveStatus(model) {
+      const primaryStatuses = ['IMPORTING', 'IMPORT_FAILED', 'IMAGE_BUILDING', 'BUILDING', 'PUSHING', 'PUSHED', 'IMAGE_READY', 'BUILD_FAILED']
+      if (primaryStatuses.includes(model.status)) return model.status
+      return model.deployStatus || model.status || model.imageStatus
+    },
+    statusText(status) {
+      const map = {
+        RUNNING: '运行中',
+        IMAGE_BUILDING: '构建中',
+        BUILDING: '构建中',
+        PUSHING: '推送中',
+        IMAGE_READY: '待部署',
+        STOPPED: '已停止',
+        BUILD_FAILED: '构建失败',
+        DEPLOY_FAILED: '部署失败'
+      }
+      return map[status] || '未部署'
+    },
+    statusType(status) {
+      if (status === 'RUNNING') return 'success'
+      if (/FAILED/.test(status || '')) return 'danger'
+      if (status === 'IMAGE_BUILDING' || status === 'BUILDING' || status === 'PUSHING') return 'warning'
+      return 'info'
+    },
+    statusReason(model) {
+      const status = this.effectiveStatus(model)
+      if (status === 'BUILD_FAILED') return model.buildFailReason || model.imageFailReason || model.deployFailReason || ''
+      if (status === 'DEPLOY_FAILED') return model.deployFailReason || model.buildFailReason || model.imageFailReason || ''
+      return model.buildFailReason || model.imageFailReason || model.deployFailReason || ''
     }
   }
 }
@@ -214,6 +245,18 @@ export default {
   -webkit-box-orient: vertical;
 }
 .tag-row { display: flex; justify-content: center; gap: 6px; min-height: 24px; }
+.fail-reason {
+  display: -webkit-box;
+  min-height: 18px;
+  margin: 8px 0 0;
+  overflow: hidden;
+  color: #f56c6c;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .card-meta {
   display: flex;
   justify-content: space-between;

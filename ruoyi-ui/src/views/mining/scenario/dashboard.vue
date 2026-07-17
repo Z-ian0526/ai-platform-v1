@@ -1,6 +1,5 @@
 <template>
   <div class="dashboard-container">
-    <mining-nav />
     <section class="dashboard-hero">
       <div>
         <div class="eyebrow">场景仪表盘</div>
@@ -73,8 +72,6 @@
 </template>
 
 <script>
-import MiningNav from '../components/MiningNav'
-
 const SCENE_META = {
   AI_PROSPECTING: {
     name: 'AI 找矿',
@@ -137,7 +134,6 @@ const SCENE_META = {
 
 export default {
   name: 'MiningScenarioDashboard',
-  components: { MiningNav },
   data() {
     return {
       sceneCode: ''

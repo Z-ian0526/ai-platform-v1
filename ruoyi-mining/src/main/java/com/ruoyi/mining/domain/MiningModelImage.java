@@ -18,6 +18,8 @@ public class MiningModelImage extends BaseEntity
     private Integer port;
     private String healthCheckPath;
     private String predictPath;
+    private String predictMethod;
+    private String predictHeaders;
     private String startupCommand;
     private String scanStatus;
     private String scanRiskLevel;
@@ -133,6 +135,26 @@ public class MiningModelImage extends BaseEntity
     public void setPredictPath(String predictPath)
     {
         this.predictPath = predictPath;
+    }
+
+    public String getPredictMethod()
+    {
+        return predictMethod;
+    }
+
+    public void setPredictMethod(String predictMethod)
+    {
+        this.predictMethod = predictMethod;
+    }
+
+    public String getPredictHeaders()
+    {
+        return predictHeaders;
+    }
+
+    public void setPredictHeaders(String predictHeaders)
+    {
+        this.predictHeaders = predictHeaders;
     }
 
     public String getStartupCommand()

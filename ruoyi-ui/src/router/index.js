@@ -122,7 +122,7 @@ export const constantRoutes = [
         path: 'model',
         component: () => import('@/views/mining/model/index'),
         name: 'MiningModel',
-        meta: { title: '模型管理' }
+        meta: { title: '推理模型管理' }
       },
       {
         path: 'agent',

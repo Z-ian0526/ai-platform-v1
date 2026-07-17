@@ -68,25 +68,40 @@ public class MiningModelController extends BaseController
         return success(miningModelService.selectMiningModelById(id));
     }
 
+    @PreAuthorize("@ss.hasPermi('mining:model:query')")
+    @PostMapping("/{id}/sync-status")
+    public AjaxResult syncStatus(@PathVariable Long id)
+    {
+        return success(miningModelService.syncRuntimeStatus(id, false, getUsername()));
+    }
+
     /** Upload/create model */
     @PreAuthorize("@ss.hasPermi('mining:model:upload')")
     @Log(title = "Model", businessType = BusinessType.INSERT)
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public AjaxResult upload(@RequestParam String modelName,
+            @RequestParam(required = false) String description,
+            @RequestParam Long datasetSceneId,
             @RequestParam(required = false) String modelType,
             @RequestParam(defaultValue = "1.0.0") String versionNo,
             @RequestParam(defaultValue = "8000") Integer containerPort,
+            @RequestParam(defaultValue = "1") Double cpuLimit,
+            @RequestParam(required = false) String memoryLimit,
+            @RequestParam(defaultValue = "0") Integer gpuCount,
+            @RequestParam(required = false) String gpuDeviceIds,
             @RequestParam(defaultValue = "/health") String healthCheckPath,
             @RequestParam(defaultValue = "/predict") String predictPath,
+            @RequestParam(defaultValue = "POST") String predictMethod,
+            @RequestParam(required = false) String predictHeaders,
             @RequestParam(required = false) String inputSchema,
             @RequestParam(required = false) String outputSchema,
-            @RequestParam(defaultValue = "ARCHIVE") String sourceType,
+            @RequestParam(defaultValue = "IMAGE_REF") String sourceType,
             @RequestParam(required = false) String imageRef,
             @RequestParam(value = "file", required = false) MultipartFile file)
     {
-        return success(miningModelService.uploadModel(modelName, modelType, versionNo,
-                containerPort, healthCheckPath, predictPath, inputSchema, outputSchema,
-                sourceType, imageRef, file, getUsername()));
+        return success(miningModelService.uploadModel(modelName, description, datasetSceneId, modelType, versionNo,
+                containerPort, cpuLimit, memoryLimit, gpuCount, gpuDeviceIds, healthCheckPath, predictPath, predictMethod,
+                predictHeaders, inputSchema, outputSchema, sourceType, imageRef, file, getUsername()));
     }
 
     /** Edit model */
@@ -118,24 +133,6 @@ public class MiningModelController extends BaseController
         return success();
     }
 
-    /** Parse */
-    @PreAuthorize("@ss.hasPermi('mining:model:parse')")
-    @PostMapping("/{id}/parse")
-    public AjaxResult parse(@PathVariable Long id)
-    {
-        return success(miningModelService.createParseTask(id, getUsername()));
-    }
-
-    /** Build image via simulated worker */
-    @PreAuthorize("@ss.hasPermi('mining:model:build')")
-    @Log(title = "Model image build", businessType = BusinessType.OTHER)
-    @PostMapping("/{id}/build")
-    public AjaxResult build(@PathVariable Long id)
-    {
-        return success(miningModelService.createImageBuildTask(id, getUsername()));
-    }
-
-    
     /** Test model API by calling the real configured service */
     @PreAuthorize("@ss.hasPermi('mining:model:apiTest')")
     @Log(title = "Model API test", businessType = BusinessType.OTHER)
@@ -153,25 +150,6 @@ public class MiningModelController extends BaseController
                 : (input == null ? "{}" : JSON.toJSONString(input));
         return success(modelApiTestService.testModel(modelId, inputJson, getUsername()));
     }
-/** Register Harbor image */
-    @PreAuthorize("@ss.hasPermi('mining:model:image:validate')")
-    @Log(title = "Model image register", businessType = BusinessType.INSERT)
-    @PostMapping("/{id}/image")
-    public AjaxResult registerImage(@PathVariable Long id,
-            @RequestParam String registry,
-            @RequestParam String project,
-            @RequestParam String imageName,
-            @RequestParam String tag,
-            @RequestParam(required = false) String digest,
-            @RequestParam(required = false) Integer port,
-            @RequestParam(required = false) String healthCheckPath,
-            @RequestParam(required = false) String predictPath)
-    {
-        MiningModelImage image = miningModelService.registerImage(id, registry, project,
-                imageName, tag, digest, port, healthCheckPath, predictPath, getUsername());
-        return success(image);
-    }
-
     /** List images */
     @PreAuthorize("@ss.hasPermi('mining:model:query')")
     @GetMapping("/{id}/images")
@@ -302,5 +280,5 @@ public class MiningModelController extends BaseController
         return AjaxResult.success("K8s manifest generated",
                 k8sModelDeployService.generateManifests(model, options));
     }
-}
 
+}

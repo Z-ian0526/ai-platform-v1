@@ -16,6 +16,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="port" column="port" />
         <result property="healthCheckPath" column="health_check_path" />
         <result property="predictPath" column="predict_path" />
+        <result property="predictMethod" column="predict_method" />
+        <result property="predictHeaders" column="predict_headers" />
         <result property="startupCommand" column="startup_command" />
         <result property="scanStatus" column="scan_status" />
         <result property="scanRiskLevel" column="scan_risk_level" />
@@ -27,7 +29,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectMiningModelImageVo">
-        select id, model_id, version_id, registry, project, image_name, tag, digest, port, health_check_path, predict_path, startup_command, scan_status, scan_risk_level, status, validate_time, fail_reason, created_time, updated_time from mining_model_image
+        select id, model_id, version_id, registry, project, image_name, tag, digest, port, health_check_path, predict_path, predict_method, predict_headers, startup_command, scan_status, scan_risk_level, status, validate_time, fail_reason, created_time, updated_time from mining_model_image
     </sql>
 
     <select id="selectMiningModelImageList" parameterType="MiningModelImage" resultMap="MiningModelImageResult">
@@ -43,6 +45,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="port != null">AND port = #{port}</if>
             <if test="healthCheckPath != null and healthCheckPath != ''">AND health_check_path = #{healthCheckPath}</if>
             <if test="predictPath != null and predictPath != ''">AND predict_path = #{predictPath}</if>
+            <if test="predictMethod != null and predictMethod != ''">AND predict_method = #{predictMethod}</if>
             <if test="startupCommand != null and startupCommand != ''">AND startup_command = #{startupCommand}</if>
             <if test="scanStatus != null and scanStatus != ''">AND scan_status = #{scanStatus}</if>
             <if test="scanRiskLevel != null and scanRiskLevel != ''">AND scan_risk_level = #{scanRiskLevel}</if>
@@ -62,13 +65,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="modelId != null">model_id,</if>
             <if test="versionId != null">version_id,</if>
             <if test="registry != null and registry != ''">registry,</if>
-            <if test="project != null and project != ''">project,</if>
+            <if test="project != null">project,</if>
             <if test="imageName != null and imageName != ''">image_name,</if>
             <if test="tag != null and tag != ''">tag,</if>
             <if test="digest != null and digest != ''">digest,</if>
             <if test="port != null">port,</if>
             <if test="healthCheckPath != null and healthCheckPath != ''">health_check_path,</if>
             <if test="predictPath != null and predictPath != ''">predict_path,</if>
+            <if test="predictMethod != null and predictMethod != ''">predict_method,</if>
+            <if test="predictHeaders != null and predictHeaders != ''">predict_headers,</if>
             <if test="startupCommand != null and startupCommand != ''">startup_command,</if>
             <if test="scanStatus != null and scanStatus != ''">scan_status,</if>
             <if test="scanRiskLevel != null and scanRiskLevel != ''">scan_risk_level,</if>
@@ -81,13 +86,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="modelId != null">#{modelId},</if>
             <if test="versionId != null">#{versionId},</if>
             <if test="registry != null and registry != ''">#{registry},</if>
-            <if test="project != null and project != ''">#{project},</if>
+            <if test="project != null">#{project},</if>
             <if test="imageName != null and imageName != ''">#{imageName},</if>
             <if test="tag != null and tag != ''">#{tag},</if>
             <if test="digest != null and digest != ''">#{digest},</if>
             <if test="port != null">#{port},</if>
             <if test="healthCheckPath != null and healthCheckPath != ''">#{healthCheckPath},</if>
             <if test="predictPath != null and predictPath != ''">#{predictPath},</if>
+            <if test="predictMethod != null and predictMethod != ''">#{predictMethod},</if>
+            <if test="predictHeaders != null and predictHeaders != ''">#{predictHeaders},</if>
             <if test="startupCommand != null and startupCommand != ''">#{startupCommand},</if>
             <if test="scanStatus != null and scanStatus != ''">#{scanStatus},</if>
             <if test="scanRiskLevel != null and scanRiskLevel != ''">#{scanRiskLevel},</if>
@@ -112,6 +119,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="port != null">port = #{port},</if>
             <if test="healthCheckPath != null and healthCheckPath != ''">health_check_path = #{healthCheckPath},</if>
             <if test="predictPath != null and predictPath != ''">predict_path = #{predictPath},</if>
+            <if test="predictMethod != null and predictMethod != ''">predict_method = #{predictMethod},</if>
+            <if test="predictHeaders != null and predictHeaders != ''">predict_headers = #{predictHeaders},</if>
             <if test="startupCommand != null and startupCommand != ''">startup_command = #{startupCommand},</if>
             <if test="scanStatus != null and scanStatus != ''">scan_status = #{scanStatus},</if>
             <if test="scanRiskLevel != null and scanRiskLevel != ''">scan_risk_level = #{scanRiskLevel},</if>
@@ -121,6 +130,27 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateTime != null">updated_time = #{updateTime},</if>
             updated_time = current_timestamp
         </set>
+        where id = #{id}
+    </update>
+
+    <update id="updateLoadedImageInfo" parameterType="MiningModelImage">
+        update mining_model_image
+        set
+            model_id = #{modelId},
+            version_id = #{versionId},
+            registry = #{registry},
+            project = #{project},
+            image_name = #{imageName},
+            tag = #{tag},
+            digest = #{digest},
+            port = #{port},
+            health_check_path = #{healthCheckPath},
+            predict_path = #{predictPath},
+            predict_method = #{predictMethod},
+            predict_headers = #{predictHeaders},
+            scan_status = #{scanStatus},
+            status = #{status},
+            updated_time = current_timestamp
         where id = #{id}
     </update>
 

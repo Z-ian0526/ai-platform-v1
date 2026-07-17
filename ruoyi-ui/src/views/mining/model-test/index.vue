@@ -1,8 +1,6 @@
 <template>
   <div class="model-test-page">
-    <MiningNav />
-
-    <section class="page-head">
+    <section v-if="!selectedModel" class="page-head">
       <div>
         <el-tooltip
           :content="selectedModel ? selectedModel.modelName : ''"
@@ -17,9 +15,6 @@
             : '选择已部署模型，进入对应的自定义输入和结果展示页面。' }}
         </p>
       </div>
-      <el-button v-if="selectedModel" icon="el-icon-back" @click="backToModels">
-        返回模型列表
-      </el-button>
     </section>
 
     <model-card-grid
@@ -33,19 +28,19 @@
       v-else
       :key="selectedModel.id"
       :model="selectedModel"
+      @back="backToModels"
     />
   </div>
 </template>
 
 <script>
-import MiningNav from '../components/MiningNav'
 import { listModel } from '@/api/mining/model'
 import ModelCardGrid from './components/ModelCardGrid'
 import ModelTestWorkspace from './components/ModelTestWorkspace'
 
 export default {
   name: 'MiningModelTest',
-  components: { MiningNav, ModelCardGrid, ModelTestWorkspace },
+  components: { ModelCardGrid, ModelTestWorkspace },
   data() {
     return {
       loading: false,
@@ -78,14 +73,26 @@ export default {
       })
     },
     openModel(model) {
-      if (model.deployStatus !== 'RUNNING') {
-        this.$message.warning('该模型尚未部署运行')
+      if (this.effectiveStatus(model) !== 'RUNNING') {
+        const reason = this.statusReason(model)
+        this.$message.warning(reason ? `该模型尚未运行：${reason}` : '该模型尚未部署运行')
         return
       }
       this.$router.push({
         path: this.$route.path,
         query: { ...this.$route.query, modelId: model.id }
       })
+    },
+    effectiveStatus(model) {
+      const primaryStatuses = ['IMPORTING', 'IMPORT_FAILED', 'IMAGE_BUILDING', 'BUILDING', 'PUSHING', 'PUSHED', 'IMAGE_READY', 'BUILD_FAILED']
+      if (primaryStatuses.includes(model.status)) return model.status
+      return model.deployStatus || model.status || model.imageStatus
+    },
+    statusReason(model) {
+      const status = this.effectiveStatus(model)
+      if (status === 'BUILD_FAILED') return model.buildFailReason || model.imageFailReason || model.deployFailReason || ''
+      if (status === 'DEPLOY_FAILED') return model.deployFailReason || model.buildFailReason || model.imageFailReason || ''
+      return model.buildFailReason || model.imageFailReason || model.deployFailReason || ''
     },
     backToModels() {
       const query = { ...this.$route.query }

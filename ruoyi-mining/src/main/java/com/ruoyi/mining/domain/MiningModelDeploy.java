@@ -23,6 +23,10 @@ public class MiningModelDeploy extends BaseEntity
     private String failReason;
     private String containerName;
     private Integer hostPort;
+    private Double cpuLimit;
+    private String memoryLimit;
+    private Integer gpuCount;
+    private String gpuDeviceIds;
     private Date deployedTime;
     private Date stoppedTime;
     private Date lastHealthCheckTime;
@@ -59,6 +63,14 @@ public class MiningModelDeploy extends BaseEntity
     public void setContainerName(String containerName) { this.containerName = containerName; }
     public Integer getHostPort() { return hostPort; }
     public void setHostPort(Integer hostPort) { this.hostPort = hostPort; }
+    public Double getCpuLimit() { return cpuLimit; }
+    public void setCpuLimit(Double cpuLimit) { this.cpuLimit = cpuLimit; }
+    public String getMemoryLimit() { return memoryLimit; }
+    public void setMemoryLimit(String memoryLimit) { this.memoryLimit = memoryLimit; }
+    public Integer getGpuCount() { return gpuCount; }
+    public void setGpuCount(Integer gpuCount) { this.gpuCount = gpuCount; }
+    public String getGpuDeviceIds() { return gpuDeviceIds; }
+    public void setGpuDeviceIds(String gpuDeviceIds) { this.gpuDeviceIds = gpuDeviceIds; }
     public Date getDeployedTime() { return deployedTime; }
     public void setDeployedTime(Date deployedTime) { this.deployedTime = deployedTime; }
     public Date getStoppedTime() { return stoppedTime; }
