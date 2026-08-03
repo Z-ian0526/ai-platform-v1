@@ -1,0 +1,174 @@
+package com.ruoyi.mining.service.impl;
+
+import java.util.List;
+import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.mining.constants.MiningConstants;
+import com.ruoyi.mining.domain.MiningFileRecord;
+import com.ruoyi.mining.domain.MiningTrainingAlgorithm;
+import com.ruoyi.mining.mapper.MiningTrainingAlgorithmMapper;
+import com.ruoyi.mining.service.IMiningFileRecordService;
+import com.ruoyi.mining.service.IMiningTrainingAlgorithmService;
+import com.ruoyi.mining.training.manifest.AlgorithmManifest;
+import com.ruoyi.mining.training.manifest.AlgorithmManifestParser;
+import com.ruoyi.mining.training.TrainingAlgorithmImageBuilder;
+
+@Service
+public class MiningTrainingAlgorithmServiceImpl implements IMiningTrainingAlgorithmService
+{
+    @Autowired
+    private MiningTrainingAlgorithmMapper algorithmMapper;
+
+    @Autowired
+    private IMiningFileRecordService fileRecordService;
+
+    @Autowired
+    private AlgorithmManifestParser manifestParser;
+
+    @Autowired
+    private TrainingAlgorithmImageBuilder imageBuilder;
+
+    @Override
+    public MiningTrainingAlgorithm selectMiningTrainingAlgorithmById(Long id)
+    {
+        return algorithmMapper.selectMiningTrainingAlgorithmById(id);
+    }
+
+    @Override
+    public List<MiningTrainingAlgorithm> selectMiningTrainingAlgorithmList(MiningTrainingAlgorithm algorithm)
+    {
+        return algorithmMapper.selectMiningTrainingAlgorithmList(algorithm);
+    }
+
+    @Override
+    public int insertMiningTrainingAlgorithm(MiningTrainingAlgorithm algorithm)
+    {
+        normalize(algorithm);
+        return algorithmMapper.insertMiningTrainingAlgorithm(algorithm);
+    }
+
+    @Override
+    public int updateMiningTrainingAlgorithm(MiningTrainingAlgorithm algorithm)
+    {
+        normalize(algorithm);
+        return algorithmMapper.updateMiningTrainingAlgorithm(algorithm);
+    }
+
+    @Override
+    public int deleteMiningTrainingAlgorithmById(Long id)
+    {
+        return algorithmMapper.deleteMiningTrainingAlgorithmById(id);
+    }
+
+    @Override
+    public MiningTrainingAlgorithm uploadAlgorithm(String algorithmName, String algorithmCode, String algorithmType,
+            String datasetType, String framework, String versionNo, String entrypoint, String defaultParamsJson,
+            String description, MultipartFile file, String createBy)
+    {
+        if (file == null || file.isEmpty())
+        {
+            throw new ServiceException("Algorithm package is required");
+        }
+        String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        if (!original.endsWith(".zip"))
+        {
+            throw new ServiceException("Algorithm package must be a .zip file");
+        }
+
+        AlgorithmManifest manifest = manifestParser.parse(file);
+        MiningFileRecord record = fileRecordService.uploadFile(file, "TRAINING_ALGORITHM_PACKAGE", null, createBy);
+        MiningTrainingAlgorithm algorithm = new MiningTrainingAlgorithm();
+        algorithm.setAlgorithmName(StringUtils.isEmpty(algorithmName) && !StringUtils.isEmpty(manifest.getName())
+                ? manifest.getName() : algorithmName);
+        algorithm.setAlgorithmCode(algorithmCode);
+        algorithm.setAlgorithmType(!StringUtils.isEmpty(manifest.getTaskType()) ? manifest.getTaskType() : algorithmType);
+        algorithm.setDatasetType(datasetType);
+        algorithm.setFramework(!StringUtils.isEmpty(manifest.getFramework()) ? manifest.getFramework() : framework);
+        algorithm.setVersionNo(versionNo);
+        algorithm.setPackageFileId(record.getId());
+        algorithm.setImageStatus(MiningConstants.TRAINING_IMAGE_PENDING);
+        algorithm.setEntrypoint(!StringUtils.isEmpty(manifest.getEntrypoint()) ? manifest.getEntrypoint() : entrypoint);
+        algorithm.setDefaultParamsJson(!StringUtils.isEmpty(defaultParamsJson) ? defaultParamsJson
+                : (manifest.hasManifest() ? manifestParser.toDefaultParamsJson(manifest) : null));
+        algorithm.setStatus("ENABLED");
+        algorithm.setDescription(description);
+        algorithm.setCreateBy(createBy);
+        normalize(algorithm);
+        algorithmMapper.insertMiningTrainingAlgorithm(algorithm);
+        return algorithmMapper.selectMiningTrainingAlgorithmById(algorithm.getId());
+    }
+
+
+    @Async("modelDeployExecutor")
+    public void asyncBuildTrainingImage(Long algorithmId, Long packageFileId, String updateBy)
+    {
+        MiningTrainingAlgorithm building = new MiningTrainingAlgorithm();
+        building.setId(algorithmId);
+        building.setImageStatus(MiningConstants.TRAINING_IMAGE_BUILDING);
+        building.setImageFailReason("");
+        building.setUpdateBy(updateBy);
+        algorithmMapper.updateMiningTrainingAlgorithm(building);
+        try
+        {
+            MiningTrainingAlgorithm algorithm = algorithmMapper.selectMiningTrainingAlgorithmById(algorithmId);
+            MiningFileRecord archive = fileRecordService.selectMiningFileRecordById(packageFileId);
+            TrainingAlgorithmImageBuilder.BuildResult result = imageBuilder.build(algorithm, archive);
+            MiningTrainingAlgorithm ready = new MiningTrainingAlgorithm();
+            ready.setId(algorithmId);
+            ready.setTrainingImageRef(result.getImageRef());
+            ready.setImageStatus(MiningConstants.TRAINING_IMAGE_READY);
+            ready.setImageFailReason("");
+            ready.setUpdateBy(updateBy);
+            algorithmMapper.updateMiningTrainingAlgorithm(ready);
+        }
+        catch (Exception e)
+        {
+            MiningTrainingAlgorithm failed = new MiningTrainingAlgorithm();
+            failed.setId(algorithmId);
+            failed.setImageStatus(MiningConstants.TRAINING_IMAGE_FAILED);
+            failed.setImageFailReason(e.getMessage());
+            failed.setUpdateBy(updateBy);
+            algorithmMapper.updateMiningTrainingAlgorithm(failed);
+        }
+    }
+    @Override
+    public int changeStatus(Long id, String status, String updateBy)
+    {
+        MiningTrainingAlgorithm update = new MiningTrainingAlgorithm();
+        update.setId(id);
+        update.setStatus(status);
+        update.setUpdateBy(updateBy);
+        return algorithmMapper.updateMiningTrainingAlgorithm(update);
+    }
+
+    private void normalize(MiningTrainingAlgorithm algorithm)
+    {
+        if (StringUtils.isEmpty(algorithm.getAlgorithmName()))
+        {
+            throw new ServiceException("Algorithm name is required");
+        }
+        if (StringUtils.isEmpty(algorithm.getAlgorithmCode()))
+        {
+            algorithm.setAlgorithmCode("ALG" + System.currentTimeMillis());
+        }
+        if (StringUtils.isEmpty(algorithm.getVersionNo()))
+        {
+            algorithm.setVersionNo("1.0.0");
+        }
+        if (StringUtils.isEmpty(algorithm.getEntrypoint()))
+        {
+            algorithm.setEntrypoint("python train.py");
+        }
+        if (StringUtils.isEmpty(algorithm.getStatus()))
+        {
+            algorithm.setStatus("ENABLED");
+        }
+    }
+}
+
+

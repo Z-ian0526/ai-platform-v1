@@ -47,7 +47,7 @@ public class ModelApiTestService
     {
         long startMs = System.currentTimeMillis();
 
-        modelService.syncRuntimeStatus(modelId, true, caller);
+        modelService.syncRuntimeStatus(modelId, false, caller);
         MiningModel model = modelService.selectMiningModelById(modelId);
         if (model == null || !MiningConstants.MODEL_STATUS_RUNNING.equals(model.getDeployStatus()))
         {

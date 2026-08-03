@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import com.ruoyi.mining.config.MiningDockerProperties;
 import com.ruoyi.mining.domain.MiningModel;
 import com.ruoyi.mining.mapper.MiningModelMapper;
+import com.ruoyi.mining.service.IMiningModelService.DeploymentProgressListener;
 import com.ruoyi.mining.service.impl.DockerCommandExecutor;
 import com.ruoyi.mining.service.impl.DockerModelDeployService;
 
@@ -29,10 +30,16 @@ public class DockerModelDeployProvider implements ModelDeployProvider
     @Override
     public DeployResult deploy(Long modelId)
     {
+        return deploy(modelId, null);
+    }
+
+    @Override
+    public DeployResult deploy(Long modelId, DeploymentProgressListener listener)
+    {
         DeployResult result = baseResult(modelId);
         try
         {
-            DockerModelDeployService.DeployResult apiResult = dockerModelDeployService.deploy(modelId);
+            DockerModelDeployService.DeployResult apiResult = dockerModelDeployService.deploy(modelId, listener);
             result.setSuccess(true);
             result.setMessage("Docker run success");
             result.setFullImage(apiResult.getFullImage());
@@ -69,6 +76,24 @@ public class DockerModelDeployProvider implements ModelDeployProvider
             result.setMessage("Docker stop failed");
             result.setFailReason(e.getMessage());
         }
+        return result;
+    }
+
+    @Override
+    public DeployResult undeploy(Long modelId)
+    {
+        DeployResult result = baseResult(modelId);
+        DockerCommandExecutor.CommandResult command = dockerModelDeployService.undeploy(modelId);
+        result.setDeployLog(commandLog(command));
+        if (command.getExitCode() == 0 || isNoSuchContainer(command))
+        {
+            result.setSuccess(true);
+            result.setMessage("Docker remove success");
+            return result;
+        }
+        result.setSuccess(false);
+        result.setMessage("Docker remove failed");
+        result.setFailReason(commandError(command));
         return result;
     }
 
@@ -166,5 +191,12 @@ public class DockerModelDeployProvider implements ModelDeployProvider
             return command.getStdout();
         }
         return "exitCode=" + command.getExitCode();
+    }
+
+    private boolean isNoSuchContainer(DockerCommandExecutor.CommandResult command)
+    {
+        String text = ((command.getStdout() == null ? "" : command.getStdout())
+                + "\n" + (command.getStderr() == null ? "" : command.getStderr())).toLowerCase();
+        return text.contains("no such container");
     }
 }

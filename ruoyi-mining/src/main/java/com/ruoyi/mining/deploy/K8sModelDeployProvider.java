@@ -26,6 +26,12 @@ public class K8sModelDeployProvider implements ModelDeployProvider
     }
 
     @Override
+    public DeployResult undeploy(Long modelId)
+    {
+        return failedResult(modelId);
+    }
+
+    @Override
     public DeployResult restart(Long modelId)
     {
         return failedResult(modelId);

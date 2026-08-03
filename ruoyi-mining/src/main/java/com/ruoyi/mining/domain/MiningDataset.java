@@ -13,6 +13,7 @@ public class MiningDataset extends BaseEntity
     private String dataType;
     private Long datasetSceneId;
     private String datasetSceneName;
+    private String taskScene;
     private String dataTypeSource;
     private String storageLocation;
     private String apiUrl;
@@ -30,6 +31,7 @@ public class MiningDataset extends BaseEntity
     private String currentVersionNo;
     private Integer currentVersionFileCount;
     private Long currentVersionTotalSize;
+    private String subsetType;
 
     public Long getId()
     {
@@ -75,6 +77,8 @@ public class MiningDataset extends BaseEntity
     public void setDatasetSceneId(Long datasetSceneId) { this.datasetSceneId = datasetSceneId; }
     public String getDatasetSceneName() { return datasetSceneName; }
     public void setDatasetSceneName(String datasetSceneName) { this.datasetSceneName = datasetSceneName; }
+    public String getTaskScene() { return taskScene; }
+    public void setTaskScene(String taskScene) { this.taskScene = taskScene; }
     public String getDataTypeSource() { return dataTypeSource; }
     public void setDataTypeSource(String dataTypeSource) { this.dataTypeSource = dataTypeSource; }
 
@@ -198,5 +202,7 @@ public class MiningDataset extends BaseEntity
     public void setCurrentVersionFileCount(Integer currentVersionFileCount) { this.currentVersionFileCount = currentVersionFileCount; }
     public Long getCurrentVersionTotalSize() { return currentVersionTotalSize; }
     public void setCurrentVersionTotalSize(Long currentVersionTotalSize) { this.currentVersionTotalSize = currentVersionTotalSize; }
+    public String getSubsetType() { return subsetType; }
+    public void setSubsetType(String subsetType) { this.subsetType = subsetType; }
 
 }

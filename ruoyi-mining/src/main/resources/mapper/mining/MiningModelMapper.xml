@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
@@ -10,6 +10,7 @@
         <result property="modelName" column="model_name" />
         <result property="datasetSceneId" column="dataset_scene_id" />
         <result property="modelType" column="model_type" />
+        <result property="taskScene" column="task_scene" />
         <result property="owner" column="owner" />
         <result property="status" column="status" />
         <result property="visibility" column="visibility" />
@@ -27,6 +28,7 @@
         <result property="imageFailReason" column="image_fail_reason" />
         <result property="deployStatus" column="deploy_status" />
         <result property="deployFailReason" column="deploy_fail_reason" />
+        <result property="containerName" column="container_name" />
         <result property="serviceUrl" column="service_url" />
         <result property="apiUrl" column="api_url" />
     </resultMap>
@@ -38,6 +40,7 @@
             m.model_name,
             m.dataset_scene_id,
             m.model_type,
+            m.task_scene,
             m.owner,
             m.status,
             m.visibility,
@@ -49,7 +52,7 @@
             m.updated_time,
 
             mv.version_no,
-            ds.scene_name as dataset_scene_name,
+            ds.category_name as dataset_scene_name,
 
             mi.registry || '/' || mi.project || '/' || mi.image_name || ':' || mi.tag as image_full_name,
             mi.status as image_status,
@@ -57,6 +60,7 @@
 
             md.deploy_status as deploy_status,
             md.fail_reason as deploy_fail_reason,
+            md.container_name as container_name,
             md.service_url as service_url,
             md.api_url as api_url
 
@@ -65,8 +69,8 @@
                  left join mining_model_version mv
                            on m.current_version_id = mv.id
 
-                 left join mining_dataset_scene ds
-                           on m.dataset_scene_id = ds.id
+                 left join resource_category_standard ds
+                           on m.dataset_scene_id = ds.id and ds.category_type = 'SPECIALTY'
 
                  left join lateral (
             select mi2.registry, mi2.project, mi2.image_name, mi2.tag, mi2.status, mi2.fail_reason
@@ -81,6 +85,7 @@
             select
             md2.deploy_status,
             md2.fail_reason,
+            md2.container_name,
             md2.service_url,
             md2.api_url
             from mining_model_deploy md2
@@ -103,11 +108,17 @@
             <if test="modelType != null and modelType != ''">
                 AND m.model_type = #{modelType}
             </if>
+            <if test="taskScene != null and taskScene != ''">
+                AND m.task_scene = #{taskScene}
+            </if>
             <if test="owner != null and owner != ''">
                 AND m.owner = #{owner}
             </if>
             <if test="status != null and status != ''">
                 AND m.status = #{status}
+            </if>
+            <if test="status == null or status == ''">
+                AND m.status != 'DELETED'
             </if>
             <if test="visibility != null and visibility != ''">
                 AND m.visibility = #{visibility}
@@ -135,6 +146,7 @@
             model_name,
             dataset_scene_id,
             model_type,
+            task_scene,
             owner,
             status,
             visibility,
@@ -149,6 +161,7 @@
                   #{modelName},
                   #{datasetSceneId},
                   #{modelType},
+                  #{taskScene},
                   #{owner},
                   #{status},
                   #{visibility},
@@ -168,6 +181,7 @@
             <if test="modelName != null">model_name = #{modelName},</if>
             <if test="datasetSceneId != null">dataset_scene_id = #{datasetSceneId},</if>
             <if test="modelType != null">model_type = #{modelType},</if>
+            <if test="taskScene != null">task_scene = #{taskScene},</if>
             <if test="owner != null">owner = #{owner},</if>
             <if test="status != null">status = #{status},</if>
             <if test="deployStatus != null">deploy_status = #{deployStatus},</if>

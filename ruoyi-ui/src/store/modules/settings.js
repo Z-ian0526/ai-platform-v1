@@ -1,8 +1,9 @@
 import defaultSettings from '@/settings'
 import { useDynamicTitle } from '@/utils/dynamicTitle'
 
-const { sideTheme, showSettings, navType, tagsView, tagsViewPersist, tagsIcon, tagsViewStyle, fixedHeader, sidebarLogo, dynamicTitle, footerVisible, footerContent } = defaultSettings
+const { sideTheme, showSettings, navType, tagsView, tagsViewPersist, tagsIcon, tagsViewStyle, fixedHeader, sidebarLogo, dynamicTitle, footerVisible, footerContent, appearanceMode } = defaultSettings
 
+const APPEARANCE_MODE_KEY = 'mining-appearance-mode'
 const storageSetting = JSON.parse(localStorage.getItem('layout-setting')) || ''
 const state = {
   title: '',
@@ -18,12 +19,19 @@ const state = {
   sidebarLogo: storageSetting.sidebarLogo === undefined ? sidebarLogo : storageSetting.sidebarLogo,
   dynamicTitle: storageSetting.dynamicTitle === undefined ? dynamicTitle : storageSetting.dynamicTitle,
   footerVisible: storageSetting.footerVisible === undefined ? footerVisible : storageSetting.footerVisible,
-  footerContent: footerContent
+  footerContent: footerContent,
+  appearanceMode: storageSetting.appearanceMode || localStorage.getItem(APPEARANCE_MODE_KEY) || appearanceMode
 }
 const mutations = {
   CHANGE_SETTING: (state, { key, value }) => {
     if (state.hasOwnProperty(key)) {
       state[key] = value
+      if (key === 'appearanceMode') {
+        localStorage.setItem(APPEARANCE_MODE_KEY, value)
+        const savedSetting = JSON.parse(localStorage.getItem('layout-setting')) || {}
+        savedSetting.appearanceMode = value
+        localStorage.setItem('layout-setting', JSON.stringify(savedSetting))
+      }
     }
   },
   SET_TITLE: (state, title) => {
@@ -49,4 +57,3 @@ export default {
   mutations,
   actions
 }
-

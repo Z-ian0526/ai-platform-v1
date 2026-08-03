@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.MiningTrainingJobMapper">
+    <resultMap type="MiningTrainingJob" id="MiningTrainingJobResult">
+        <id property="id" column="id" />
+        <result property="jobNo" column="job_no" />
+        <result property="algorithmId" column="algorithm_id" />
+        <result property="algorithmName" column="algorithm_name" />
+        <result property="datasetId" column="dataset_id" />
+        <result property="datasetVersionId" column="dataset_version_id" />
+        <result property="taskId" column="task_id" />
+        <result property="status" column="status" />
+        <result property="stage" column="stage" />
+        <result property="progress" column="progress" />
+        <result property="paramsJson" column="params_json" />
+        <result property="metricsJson" column="metrics_json" />
+        <result property="artifactFileId" column="artifact_file_id" />
+        <result property="modelFileId" column="model_file_id" />
+        <result property="logFileId" column="log_file_id" />
+        <result property="outputSummary" column="output_summary" />
+        <result property="localWorkDir" column="local_work_dir" />
+        <result property="localResourceStatus" column="local_resource_status" />
+        <result property="localResourceSize" column="local_resource_size" />
+        <result property="localResourceFileCount" column="local_resource_file_count" />
+        <result property="failReason" column="fail_reason" />
+        <result property="startedTime" column="started_time" />
+        <result property="finishedTime" column="finished_time" />
+        <result property="cleanedTime" column="cleaned_time" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateBy" column="updated_by" />
+        <result property="updateTime" column="updated_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <sql id="selectMiningTrainingJobVo">
+        select j.id, j.job_no, j.algorithm_id, a.algorithm_name, j.dataset_id, j.dataset_version_id,
+               j.task_id, j.status, j.stage, j.progress, cast(j.params_json as text) as params_json,
+               cast(j.metrics_json as text) as metrics_json, j.artifact_file_id, j.model_file_id,
+               j.log_file_id, j.output_summary, j.local_work_dir, j.local_resource_status, j.local_resource_size, j.local_resource_file_count, j.fail_reason, j.started_time, j.finished_time, j.cleaned_time,
+               j.created_by, j.created_time, j.updated_by, j.updated_time, j.remark
+        from mining_training_job j
+        left join mining_training_algorithm a on a.id = j.algorithm_id
+    </sql>
+
+    <select id="selectMiningTrainingJobList" parameterType="MiningTrainingJob" resultMap="MiningTrainingJobResult">
+        <include refid="selectMiningTrainingJobVo"/>
+        <where>
+            <if test="jobNo != null and jobNo != ''">AND j.job_no like concat('%', #{jobNo}, '%')</if>
+            <if test="algorithmId != null">AND j.algorithm_id = #{algorithmId}</if>
+            <if test="datasetId != null">AND j.dataset_id = #{datasetId}</if>
+            <if test="datasetVersionId != null">AND j.dataset_version_id = #{datasetVersionId}</if>
+            <if test="taskId != null">AND j.task_id = #{taskId}</if>
+            <if test="status != null and status != ''">AND j.status = #{status}</if>
+        </where>
+        order by j.id desc
+    </select>
+
+    <select id="selectMiningTrainingJobById" parameterType="Long" resultMap="MiningTrainingJobResult">
+        <include refid="selectMiningTrainingJobVo"/>
+        where j.id = #{id}
+    </select>
+
+    <select id="selectStaleRunningTrainingJobs" resultMap="MiningTrainingJobResult">
+        <include refid="selectMiningTrainingJobVo"/>
+        where j.status in ('RUNNING', 'RETRYING')
+          and coalesce(
+              (select max(l.created_time) from mining_task_log l where l.task_id = j.task_id),
+              j.updated_time,
+              j.started_time,
+              j.created_time
+          ) &lt; current_timestamp - (#{timeoutMinutes} * interval '1 minute')
+        order by j.id asc
+    </select>
+
+    <insert id="insertMiningTrainingJob" parameterType="MiningTrainingJob" useGeneratedKeys="true" keyProperty="id">
+        insert into mining_training_job(
+            job_no, algorithm_id, dataset_id, dataset_version_id,
+            <if test="taskId != null">task_id,</if>
+            status, stage, progress,
+            <if test="paramsJson != null and paramsJson != ''">params_json,</if>
+            <if test="createBy != null and createBy != ''">created_by,</if>
+            created_time,
+            <if test="remark != null and remark != ''">remark,</if>
+            updated_time
+        ) values (
+            #{jobNo}, #{algorithmId}, #{datasetId}, #{datasetVersionId},
+            <if test="taskId != null">#{taskId},</if>
+            #{status}, #{stage}, #{progress},
+            <if test="paramsJson != null and paramsJson != ''">cast(#{paramsJson} as jsonb),</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            current_timestamp,
+            <if test="remark != null and remark != ''">#{remark},</if>
+            current_timestamp
+        )
+    </insert>
+
+    <update id="updateMiningTrainingJob" parameterType="MiningTrainingJob">
+        update mining_training_job
+        <set>
+            <if test="jobNo != null and jobNo != ''">job_no = #{jobNo},</if>
+            <if test="algorithmId != null">algorithm_id = #{algorithmId},</if>
+            <if test="datasetId != null">dataset_id = #{datasetId},</if>
+            <if test="datasetVersionId != null">dataset_version_id = #{datasetVersionId},</if>
+            <if test="taskId != null">task_id = #{taskId},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="stage != null and stage != ''">stage = #{stage},</if>
+            <if test="progress != null">progress = #{progress},</if>
+            <if test="paramsJson != null and paramsJson != ''">params_json = cast(#{paramsJson} as jsonb),</if>
+            <if test="metricsJson != null and metricsJson != ''">metrics_json = cast(#{metricsJson} as jsonb),</if>
+            <if test="artifactFileId != null">artifact_file_id = #{artifactFileId},</if>
+            <if test="modelFileId != null">model_file_id = #{modelFileId},</if>
+            <if test="logFileId != null">log_file_id = #{logFileId},</if>
+            <if test="outputSummary != null">output_summary = #{outputSummary},</if>
+            <if test="localWorkDir != null">local_work_dir = #{localWorkDir},</if>
+            <if test="localResourceStatus != null and localResourceStatus != ''">local_resource_status = #{localResourceStatus},</if>
+            <if test="localResourceSize != null">local_resource_size = #{localResourceSize},</if>
+            <if test="localResourceFileCount != null">local_resource_file_count = #{localResourceFileCount},</if>
+            <if test="failReason != null">fail_reason = #{failReason},</if>
+            <if test="startedTime != null">started_time = #{startedTime},</if>
+            <if test="finishedTime != null">finished_time = #{finishedTime},</if>
+            <if test="cleanedTime != null">cleaned_time = #{cleanedTime},</if>
+            <if test="updateBy != null and updateBy != ''">updated_by = #{updateBy},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteMiningTrainingJobById" parameterType="Long">
+        delete from mining_training_job where id = #{id}
+    </delete>
+</mapper>
+

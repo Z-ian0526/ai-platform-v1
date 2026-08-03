@@ -82,7 +82,7 @@ function mixinMethod(type) {
         submitForm: `submitForm() {
         this.$refs['${confGlobal.formRef}'].validate(valid => {
           if(!valid) return
-          // TODO 提交表单
+          // 生成后按业务接口补充提交逻辑
         })
       },`,
         resetForm: `resetForm() {
@@ -199,7 +199,7 @@ function buildSubmitUpload(conf) {
 
 function buildOptionMethod(methodName, model, methodList) {
   const str = `${methodName}() {
-    // TODO 发起请求获取数据
+    // 生成后按业务接口补充选项加载逻辑
     this.${model}
   },`
   methodList.push(str)

@@ -2,7 +2,8 @@ package com.ruoyi.mining.controller;
 
 import java.io.InputStream;
 import java.util.List;
-import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import com.ruoyi.mining.mapper.MiningDatasetVersionFileTreeMapper;
 import com.ruoyi.mining.mapper.MiningDatasetVersionMapper;
 import com.ruoyi.mining.service.IOssService;
@@ -25,6 +26,8 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.mining.constants.MiningConstants;
 import com.ruoyi.mining.domain.MiningDataset;
 import com.ruoyi.mining.domain.MiningDatasetCallRecord;
 import com.ruoyi.mining.domain.MiningDatasetVersion;
@@ -34,6 +37,7 @@ import com.ruoyi.mining.service.IDatasetArchiveService;
 import com.ruoyi.mining.service.IMiningDatasetCallRecordService;
 import com.ruoyi.mining.service.IMiningDatasetService;
 import com.ruoyi.mining.service.IMiningDatasetVersionService;
+import com.ruoyi.mining.service.IMiningTaskService;
 import com.ruoyi.mining.service.MiningDatasetPreviewService;
 
 @RestController
@@ -50,6 +54,9 @@ public class MiningDatasetController extends BaseController
 
     @Autowired
     private IMiningDatasetVersionService miningDatasetVersionService;
+
+    @Autowired
+    private IMiningTaskService miningTaskService;
 
     @Autowired
     private IMiningDatasetCallRecordService miningDatasetCallRecordService;
@@ -72,8 +79,10 @@ public class MiningDatasetController extends BaseController
     /** List datasets with filters */
     @PreAuthorize("@ss.hasPermi('mining:dataset:list')")
     @GetMapping("/list")
-    public TableDataInfo list(MiningDataset miningDataset)
+    public TableDataInfo list(MiningDataset miningDataset,
+                              @RequestParam(value = "archiveView", defaultValue = "active") String archiveView)
     {
+        miningDataset.getParams().put("archiveView", archiveView);
         startPage();
         List<MiningDataset> list = miningDatasetService.selectMiningDatasetList(miningDataset);
         enrichWithFileInfo(list);
@@ -141,7 +150,15 @@ public class MiningDatasetController extends BaseController
         miningDatasetService.changeStatus(id, "DELETED", getUsername());
         return success();
     }
-
+    /** Purge archived dataset and its files */
+    @PreAuthorize("@ss.hasPermi('mining:dataset:remove')")
+    @Log(title = "Dataset purge", businessType = BusinessType.DELETE)
+    @DeleteMapping("/{id}/purge")
+    public AjaxResult purge(@PathVariable Long id)
+    {
+        miningDatasetService.purgeDataset(id, getUsername());
+        return success();
+    }
     /** Change dataset status */
     @PreAuthorize("@ss.hasPermi('mining:dataset:edit')")
     @Log(title = "Dataset status", businessType = BusinessType.UPDATE)
@@ -175,67 +192,107 @@ public class MiningDatasetController extends BaseController
     public AjaxResult uploadVersion(@PathVariable Long id,
                                     @RequestParam("file") MultipartFile file,
                                     @RequestParam(value = "versionNo", required = false) String versionNo,
-                                    @RequestParam(value = "remark", required = false) String remark)
+                                     @RequestParam(value = "subsetType", required = false) String subsetType,
+                                     @RequestParam(value = "remark", required = false) String remark)
     {
+        if (!isZipFile(file))
+        {
+            return error("Dataset version file only supports .zip");
+        }
+        if (!hasReadableZipContent(file))
+        {
+            return error("Dataset version file is not a readable ZIP archive");
+        }
         MiningDataset dataset = miningDatasetService.selectMiningDatasetById(id);
         if (dataset == null)
         {
-            return error("数据集不存在");
+            return error("Dataset does not exist");
         }
 
-        List<MiningDatasetVersion> versions = miningDatasetVersionService.listVersions(id);
         String resolvedNo = versionNo == null || versionNo.trim().isEmpty()
-                ? "v1." + versions.size() : versionNo.trim();
+                ? miningDatasetVersionService.suggestNextVersionNo(id) : versionNo.trim();
 
-        // 校验版本号格式：必须是 v主.次 格式（如 v1.0、v2.3）
         if (!resolvedNo.matches("^v\\d+\\.\\d+$"))
         {
-            return error("版本号格式不正确，必须为 v主.次 格式（如 v1.0、v2.3）");
+            return error("Version number must match v{major}.{minor}, for example v1.0");
         }
-
-        // 先创建版本记录（状态 PENDING）
-        MiningDatasetVersion version = miningDatasetVersionService.createVersion(
-                id, resolvedNo, getUsername());
-        version.setStatus("PENDING");
-        miningDatasetVersionMapper.updateStatus(version.getId(), "PENDING");
-
+        String resolvedSubsetType;
         try
         {
-            // 解压 ZIP → 逐文件存 OSS → 建文件树
-            Map<String, Object> archiveResult = datasetArchiveService.processArchive(
-                    file, version.getId(), getUsername());
+            resolvedSubsetType = normalizeSubsetType(subsetType);
+        }
+        catch (IllegalArgumentException e)
+        {
+            return error("Invalid dataset subset type");
+        }
 
-            // 更新版本统计
-            version.setArchiveFileId((Long) archiveResult.get("archiveFileId"));
-            version.setFileCount(((Number) archiveResult.get("fileCount")).intValue());
-            version.setTotalSize(((Number) archiveResult.get("totalSize")).longValue());
-            version.setStatus("AVAILABLE");
+        MiningDatasetVersion version = null;
+        try
+        {
+            version = miningDatasetVersionService.createVersion(
+                    id, resolvedNo, null, null, remark, resolvedSubsetType, getUsername());
+            MiningFileRecord archiveRecord = miningFileRecordService.uploadFile(
+                    file, "DATASET_VERSION_ARCHIVE", version.getId(), getUsername());
+            version.setFileRecordId(archiveRecord.getId());
+            version.setArchiveFileId(archiveRecord.getId());
+            version.setStatus(MiningConstants.VERSION_STATUS_PENDING);
+            version.setUpdatedBy(getUsername());
             miningDatasetVersionMapper.updateMiningDatasetVersion(version);
 
-            // 如果数据集 dataType 为空或为 OTHER，用自动推荐值更新
-            String suggestedType = (String) archiveResult.get("dataType");
-            if (suggestedType != null && !"OTHER".equals(suggestedType)
-                    && (dataset.getDataType() == null || "OTHER".equals(dataset.getDataType())))
-            {
-                MiningDataset updateDs = new MiningDataset();
-                updateDs.setId(id);
-                updateDs.setDataType(suggestedType);
-                updateDs.setDataTypeSource("AUTO");
-                updateDs.setUpdateBy(getUsername());
-                miningDatasetService.updateMiningDataset(updateDs);
-            }
-
+            MiningDataset dsUpdate = new MiningDataset();
+            dsUpdate.setId(id);
+            dsUpdate.setStatus(MiningConstants.DATASET_STATUS_PENDING_PARSE);
+            dsUpdate.setUpdateBy(getUsername());
+            miningDatasetService.updateMiningDataset(dsUpdate);
             miningDatasetVersionService.setCurrentVersion(id, version.getId(), getUsername());
+
+            miningTaskService.createTask(MiningConstants.TASK_DATASET_PARSE,
+                    "DATASET_VERSION", version.getId(), getUsername());
             return success(version);
+        }
+        catch (ServiceException e)
+        {
+            return error(e.getMessage());
         }
         catch (Exception e)
         {
-            log.error("版本上传处理失败: {}", e.getMessage(), e);
-            miningDatasetVersionMapper.updateStatus(version.getId(), "PARSE_FAILED");
-            return error("数据处理失败：" + e.getMessage());
+            log.error("Dataset version upload failed: {}", e.getMessage(), e);
+            if (version != null)
+            {
+                miningDatasetVersionMapper.updateStatus(version.getId(), MiningConstants.VERSION_STATUS_PARSE_FAILED);
+            }
+            return error("Dataset processing failed: " + e.getMessage());
         }
     }
-
+    private boolean isZipFile(MultipartFile file)
+    {
+        String originalName = file == null ? null : file.getOriginalFilename();
+        return originalName != null && originalName.toLowerCase().endsWith(".zip");
+    }
+    private boolean hasReadableZipContent(MultipartFile file)
+    {
+        if (file == null || file.isEmpty())
+        {
+            return false;
+        }
+        try (ZipInputStream zipInputStream = new ZipInputStream(file.getInputStream()))
+        {
+            ZipEntry entry;
+            while ((entry = zipInputStream.getNextEntry()) != null)
+            {
+                if (!entry.isDirectory())
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            log.warn("Invalid dataset version zip file: {}", e.getMessage());
+            return false;
+        }
+        return false;
+    }
     /** Make a version current */
     @PreAuthorize("@ss.hasPermi('mining:dataset:edit')")
     @PutMapping("/{id}/current-version/{versionId}")
@@ -254,6 +311,24 @@ public class MiningDatasetController extends BaseController
         return success();
     }
 
+    /** Restore an archived version */
+    @PreAuthorize("@ss.hasPermi('mining:dataset:edit')")
+    @PutMapping("/{id}/versions/{versionId}/restore")
+    public AjaxResult restoreVersion(@PathVariable Long id, @PathVariable Long versionId)
+    {
+        miningDatasetVersionService.restoreVersion(id, versionId, getUsername());
+        return success();
+    }
+
+    /** Purge an archived version and its files */
+    @PreAuthorize("@ss.hasPermi('mining:dataset:remove')")
+    @DeleteMapping("/{id}/versions/{versionId}/purge")
+    public AjaxResult purgeVersion(@PathVariable Long id, @PathVariable Long versionId)
+    {
+        miningDatasetVersionService.purgeVersion(id, versionId, getUsername());
+        return success();
+    }
+
     /** Preview a version */
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
     @GetMapping("/{id}/versions/{versionId}/preview")
@@ -262,12 +337,21 @@ public class MiningDatasetController extends BaseController
         return success(previewService.preview(id, versionId));
     }
 
+    /** Suggest the next available dataset version number */
+    @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
+    @GetMapping("/{id}/versions/next-no")
+    public AjaxResult nextVersionNo(@PathVariable Long id)
+    {
+        return success(miningDatasetVersionService.suggestNextVersionNo(id));
+    }
+
     /** List dataset versions */
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
     @GetMapping("/{id}/versions")
-    public AjaxResult versions(@PathVariable Long id)
+    public AjaxResult versions(@PathVariable Long id,
+                               @RequestParam(value = "includeDeleted", defaultValue = "false") boolean includeDeleted)
     {
-        List<MiningDatasetVersion> versions = miningDatasetVersionService.listVersions(id);
+        List<MiningDatasetVersion> versions = miningDatasetVersionService.listVersions(id, includeDeleted);
         return success(versions);
     }
 
@@ -281,10 +365,10 @@ public class MiningDatasetController extends BaseController
     }
 
     // ===========================
-    //  v2 新增接口
+    //  v2 闂備礁鎼崐鐟邦熆濮椻偓璺柛鎰靛枛缁犳娊鏌曟径鍫濆姎缂?
     // ===========================
 
-    /** 数据集级预览（文件树 + 统计 + 样本）*/
+    /** Dataset preview with file tree, statistics and samples. */
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
     @GetMapping("/{id}/versions/{versionId}/preview-v2")
     public AjaxResult previewDataset(@PathVariable Long id, @PathVariable Long versionId)
@@ -300,13 +384,13 @@ public class MiningDatasetController extends BaseController
         MiningDatasetVersion version = miningDatasetVersionService.selectVersion(versionId);
         if (version == null || !id.equals(version.getDatasetId()))
         {
-            return error("数据集版本不存在");
+            return error("Dataset version does not exist");
         }
         Long fileRecordId = version.getArchiveFileId() != null
                 ? version.getArchiveFileId() : version.getFileRecordId();
         if (fileRecordId == null)
         {
-            return error("该版本没有可用于重建预览的压缩包文件");
+            return error("No archive file is available for preview rebuild");
         }
         try
         {
@@ -315,12 +399,12 @@ public class MiningDatasetController extends BaseController
         }
         catch (Exception e)
         {
-            log.error("重建数据集预览失败: {}", e.getMessage(), e);
-            return error("重建预览失败：" + e.getMessage());
+            log.error("闂傚倷鐒﹁ぐ鍐矓鐎靛摜纾介柟鎹愵嚙閺嬩線鏌ｅΔ鈧悧鍡欑矈閿曞倹鈷掗柛鈩冾殕椤ャ垺銇勯敐鍌涙珖闁瑰弶鎸冲畷鐓庘攽閸曨亝婢€闂? {}", e.getMessage(), e);
+            return error("Rebuild preview failed: " + e.getMessage());
         }
     }
 
-    /** 预览文件树中单个文件的内容 */
+    /** 濠碘槅鍋呭妯尖偓姘煎灦閿濈偛顓兼径濠冾棟闂佹悶鍎婚梽鍕敃娴犲鐓涚€广儱妫楅悘锝夋煠閸偄鐏寸€规洩绻濆鏉戭潩鐠虹儤鐤傞梻浣告惈閸婄煤閿濆應鏋庨柕蹇嬪€栭崕宥夋煕閺囥劌浜滈柡浣哥埣閹?*/
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
     @GetMapping("/{id}/versions/{versionId}/files/{fileTreeId}/preview")
     public AjaxResult previewSingleFile(@PathVariable Long id, @PathVariable Long versionId,
@@ -331,12 +415,12 @@ public class MiningDatasetController extends BaseController
         if (version == null || !id.equals(version.getDatasetId()) || node == null
                 || !"FILE".equals(node.getEntryType()) || !versionId.equals(node.getVersionId()))
         {
-            return error("文件不存在");
+            return error("File does not exist");
         }
         return success(previewService.previewSingleFile(fileTreeId));
     }
 
-    /** 获取版本文件树 */
+    /** 闂備礁鍚嬮崕鎶藉床閼艰翰浜归柛銉墯閸嬪鏌涢銈呮瀾闁圭兘浜堕弻锟犲磼濮橆厾鐓戝┑鐐叉閸ㄨ棄顕?*/
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
     @GetMapping("/{id}/versions/{versionId}/files")
     public AjaxResult getFileTree(@PathVariable Long id, @PathVariable Long versionId)
@@ -344,8 +428,8 @@ public class MiningDatasetController extends BaseController
         return success(datasetArchiveService.getFileTree(versionId));
     }
 
-    /** 下载整个版本（优先返回原始 ZIP） */
-    @PreAuthorize("@ss.hasPermi('mining:file:download')")
+    /** 濠电偞鍨堕幐鎼侇敄閸緷褰掑炊椤掆偓閺嬩胶绱撻崼銏犫枅闁搞倕顑夐弻锝呂旈埀顒勬偋婵犲偊鑰垮ù鐓庣摠閺咁剟鏌涢锝囩煂闁哥姵锕㈤弻娑滅疀閹捐泛鈪茬紓浣虹帛閸ㄥ灝鐣烽崼鏇熷€烽柟缁樺笚閺嬬偓绻?ZIP闂?*/
+    @PreAuthorize("@ss.hasAnyPermi('mining:file:download,mining:dataset:query')")
     @GetMapping("/{id}/versions/{versionId}/download")
     public void downloadVersion(@PathVariable Long id, @PathVariable Long versionId,
                                  jakarta.servlet.http.HttpServletResponse response)
@@ -381,7 +465,7 @@ public class MiningDatasetController extends BaseController
         }
         catch (Exception e)
         {
-            log.error("下载版本失败: {}", e.getMessage(), e);
+            log.error("濠电偞鍨堕幐鎼侇敄閸緷褰掑炊椤掍礁浜遍梺鍓插亞閸犳劙骞忛崡鐑嗙唵闁诡垱澹嗙花鍧楁偡? {}", e.getMessage(), e);
             response.setStatus(500);
         }
     }
@@ -397,6 +481,11 @@ public class MiningDatasetController extends BaseController
         MiningDatasetVersionFileTree node = fileTreeMapper.selectById(fileTreeId);
         if (version == null || !id.equals(version.getDatasetId()) || node == null
                 || !"FILE".equals(node.getEntryType()) || !versionId.equals(node.getVersionId()))
+        {
+            response.setStatus(404);
+            return;
+        }
+        if (!isObjectAvailable(node.getObjectKey()))
         {
             response.setStatus(404);
             return;
@@ -418,13 +507,13 @@ public class MiningDatasetController extends BaseController
         }
         catch (Exception e)
         {
-            log.error("预览文件内容失败: {}", e.getMessage(), e);
+            log.error("濠碘槅鍋呭妯尖偓姘煎灦閿濈偛顓兼径濠冾棟闂佹悶鍎婚梽鍕敃娴犲鐓曢柟閭﹀墯閸ｈ銇勯弮鈧崝鏍ь嚗閸曨剚缍囨い鎰╁剾? {}", e.getMessage(), e);
             response.setStatus(500);
         }
     }
 
-    /** 下载文件树中的单个文件 */
-    @PreAuthorize("@ss.hasPermi('mining:file:download')")
+    /** 濠电偞鍨堕幐鎼侇敄閸緷褰掑炊椤掆偓濡﹢鏌涢妷顖炴妞ゆ劒绮欓弻鈥愁吋閸℃浠梺鐓庣仛閸ㄥ潡骞嗛崘顔肩妞ゆ劑鍨婚ˇ鐗堢箾閹寸偞鎯勫ù婊勭箞瀵悂宕橀埡鍐炬祫?*/
+    @PreAuthorize("@ss.hasAnyPermi('mining:file:download,mining:dataset:query')")
     @GetMapping("/{id}/versions/{versionId}/files/{fileTreeId}/download")
     public void downloadSingleFile(@PathVariable Long id, @PathVariable Long versionId,
                                     @PathVariable Long fileTreeId,
@@ -433,6 +522,13 @@ public class MiningDatasetController extends BaseController
         MiningDatasetVersionFileTree node = fileTreeMapper.selectById(fileTreeId);
         if (node == null || !"FILE".equals(node.getEntryType())
                 || !versionId.equals(node.getVersionId()))
+        {
+            response.setStatus(404);
+            return;
+        }
+        MiningDatasetVersion version = miningDatasetVersionService.selectVersion(versionId);
+        if (version == null || !id.equals(version.getDatasetId())
+                || !isObjectAvailable(node.getObjectKey()))
         {
             response.setStatus(404);
             return;
@@ -450,7 +546,7 @@ public class MiningDatasetController extends BaseController
         }
         catch (Exception e)
         {
-            log.error("下载文件失败: {}", e.getMessage(), e);
+            log.error("濠电偞鍨堕幐鎼侇敄閸緷褰掑炊椤掆偓濡﹢鏌涢妷顖炴妞ゆ劘妫勯…鍧楀箚閹殿喚缈遍柣? {}", e.getMessage(), e);
             response.setStatus(500);
         }
     }
@@ -511,6 +607,20 @@ public class MiningDatasetController extends BaseController
         }
     }
 
+    private String normalizeSubsetType(String subsetType)
+    {
+        if (subsetType == null || subsetType.trim().isEmpty())
+        {
+            return "TRAIN";
+        }
+        String value = subsetType.trim().toUpperCase();
+        if (!"TRAIN".equals(value) && !"TEST".equals(value))
+        {
+            throw new IllegalArgumentException("Invalid dataset subset type");
+        }
+        return value;
+    }
+
     private String resolvePreviewMimeType(MiningDatasetVersionFileTree node)
     {
         String mime = node.getMimeType();
@@ -520,5 +630,21 @@ public class MiningDatasetController extends BaseController
             return guessMimeType(node.getFileExt());
         }
         return mime;
+    }
+
+    private boolean isObjectAvailable(String objectKey)
+    {
+        if (objectKey == null || objectKey.trim().isEmpty())
+        {
+            return false;
+        }
+        try
+        {
+            return ossService.exists(objectKey);
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
     }
 }

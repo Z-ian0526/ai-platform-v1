@@ -16,6 +16,7 @@
         <result property="originalName" column="original_name" />
         <result property="fileSize" column="file_size" />
         <result property="fileExt" column="file_ext" />
+        <result property="subsetType" column="subset_type" />
         <result property="archiveFileId" column="archive_file_id" />
         <result property="fileCount" column="file_count" />
         <result property="totalSize" column="total_size" />
@@ -24,10 +25,11 @@
     <sql id="selectVo">
         select v.id, v.dataset_id, v.version_no, v.file_record_id, v.checksum, v.status,
                v.created_by, v.created_time, v.updated_by, v.updated_time, v.remark,
+               v.subset_type,
                v.archive_file_id, v.file_count, v.total_size,
                f.original_name, f.file_size, f.file_ext
         from mining_dataset_version v
-        left join mining_file_record f on f.id = v.file_record_id
+        left join mining_file_record f on f.id = coalesce(v.file_record_id, v.archive_file_id)
     </sql>
 
     <select id="selectMiningDatasetVersionById" parameterType="Long" resultMap="MiningDatasetVersionResult">
@@ -35,13 +37,27 @@
     </select>
 
     <select id="selectMiningDatasetVersionByDatasetId" parameterType="Long" resultMap="MiningDatasetVersionResult">
-        <include refid="selectVo"/> where v.dataset_id = #{datasetId} and v.status != 'DELETED' order by v.id desc
+        <include refid="selectVo"/> where v.dataset_id = #{datasetId} and v.status not in ('DELETED', 'PURGED') order by v.id desc
+    </select>
+
+    <select id="selectMiningDatasetVersionByDatasetIdIncludingDeleted" parameterType="Long" resultMap="MiningDatasetVersionResult">
+        <include refid="selectVo"/> where v.dataset_id = #{datasetId} and v.status != 'PURGED' order by v.id desc
+    </select>
+
+    <select id="selectAllVersionNosByDatasetId" parameterType="Long" resultType="String">
+        select version_no from mining_dataset_version where dataset_id = #{datasetId} and status != 'PURGED'
+    </select>
+
+    <select id="selectByDatasetIdAndVersionNo" resultMap="MiningDatasetVersionResult">
+        <include refid="selectVo"/> where v.dataset_id = #{datasetId} and v.version_no = #{versionNo} limit 1
     </select>
 
     <insert id="insertMiningDatasetVersion" parameterType="MiningDatasetVersion" useGeneratedKeys="true" keyProperty="id">
         insert into mining_dataset_version(dataset_id, version_no, file_record_id, checksum,
+            subset_type,
             archive_file_id, file_count, total_size, status, created_by, created_time, updated_time, remark)
         values(#{datasetId}, #{versionNo}, #{fileRecordId}, #{checksum},
+            #{subsetType},
             #{archiveFileId}, #{fileCount}, #{totalSize}, #{status}, #{createdBy},
             current_timestamp, current_timestamp, #{remark})
     </insert>
@@ -51,6 +67,7 @@
         <set>
             <if test="status != null">status = #{status},</if>
             <if test="fileRecordId != null">file_record_id = #{fileRecordId},</if>
+            <if test="subsetType != null and subsetType != ''">subset_type = #{subsetType},</if>
             <if test="archiveFileId != null">archive_file_id = #{archiveFileId},</if>
             <if test="fileCount != null">file_count = #{fileCount},</if>
             <if test="totalSize != null">total_size = #{totalSize},</if>
@@ -63,6 +80,18 @@
 
     <update id="updateStatus">
         update mining_dataset_version set status = #{status}, updated_time = current_timestamp
+        where id = #{id}
+    </update>
+    <update id="purgeVersion">
+        update mining_dataset_version
+        set version_no = #{versionNo},
+            status = 'PURGED',
+            file_record_id = null,
+            archive_file_id = null,
+            file_count = 0,
+            total_size = 0,
+            updated_by = #{updatedBy},
+            updated_time = current_timestamp
         where id = #{id}
     </update>
 </mapper>

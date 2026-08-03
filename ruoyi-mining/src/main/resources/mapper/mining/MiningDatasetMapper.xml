@@ -11,6 +11,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="dataType" column="data_type" />
         <result property="datasetSceneId" column="dataset_scene_id" />
         <result property="datasetSceneName" column="dataset_scene_name" />
+        <result property="taskScene" column="task_scene" />
         <result property="dataTypeSource" column="data_type_source" />
         <result property="storageLocation" column="storage_location" />
         <result property="apiUrl" column="api_url" />
@@ -33,15 +34,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectMiningDatasetVo">
-        select d.id, d.dataset_name, d.scene_code, d.data_type, d.dataset_scene_id,
-               s.scene_name as dataset_scene_name, d.data_type_source,
+        select d.id, d.dataset_name, d.scene_code, d.data_type, d.dataset_scene_id, d.task_scene,
+               s.category_name as dataset_scene_name, d.data_type_source,
                d.storage_location, d.api_url, cast(d.region_extent as text) as region_extent,
                d.time_start, d.time_end, d.owner, d.status, d.current_version_id,
                v.version_no as current_version_no, v.file_count as current_version_file_count,
                v.total_size as current_version_total_size, cast(d.call_config as text) as call_config,
                d.tags, d.description, d.created_by, d.created_time, d.updated_by, d.updated_time
         from mining_dataset d
-        left join mining_dataset_scene s on s.id = d.dataset_scene_id
+        left join resource_category_standard s on s.id = d.dataset_scene_id and s.category_type = 'SPECIALTY'
         left join mining_dataset_version v on v.id = d.current_version_id
     </sql>
 
@@ -52,10 +53,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="sceneCode != null and sceneCode != ''">AND d.scene_code = #{sceneCode}</if>
             <if test="dataType != null and dataType != ''">AND d.data_type = #{dataType}</if>
             <if test="datasetSceneId != null">AND d.dataset_scene_id = #{datasetSceneId}</if>
+            <if test="taskScene != null and taskScene != ''">AND d.task_scene = #{taskScene}</if>
             <if test="storageLocation != null and storageLocation != ''">AND d.storage_location = #{storageLocation}</if>
             <if test="apiUrl != null and apiUrl != ''">AND d.api_url = #{apiUrl}</if>
             <if test="owner != null and owner != ''">AND d.owner = #{owner}</if>
-            <if test="status != null and status != ''">AND d.status = #{status}</if>
+            <choose>
+                <when test="status != null and status != ''">AND d.status = #{status}</when>
+                <when test="params.archiveView == 'archived'">AND d.status = 'DELETED'</when>
+                <otherwise>AND d.status not in ('DELETED', 'PURGED')</otherwise>
+            </choose>
             <if test="currentVersionId != null">AND d.current_version_id = #{currentVersionId}</if>
             <if test="tags != null and tags != ''">AND d.tags = #{tags}</if>
             <if test="description != null and description != ''">AND d.description = #{description}</if>
@@ -74,6 +80,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="datasetName != null and datasetName != ''">dataset_name,</if>
             <if test="dataType != null and dataType != ''">data_type,</if>
             <if test="datasetSceneId != null">dataset_scene_id,</if>
+            <if test="taskScene != null and taskScene != ''">task_scene,</if>
             <if test="dataTypeSource != null and dataTypeSource != ''">data_type_source,</if>
             <if test="storageLocation != null and storageLocation != ''">storage_location,</if>
             <if test="apiUrl != null and apiUrl != ''">api_url,</if>
@@ -95,6 +102,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="datasetName != null and datasetName != ''">#{datasetName},</if>
             <if test="dataType != null and dataType != ''">#{dataType},</if>
             <if test="datasetSceneId != null">#{datasetSceneId},</if>
+            <if test="taskScene != null and taskScene != ''">#{taskScene},</if>
             <if test="dataTypeSource != null and dataTypeSource != ''">#{dataTypeSource},</if>
             <if test="storageLocation != null and storageLocation != ''">#{storageLocation},</if>
             <if test="apiUrl != null and apiUrl != ''">#{apiUrl},</if>
@@ -121,6 +129,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="sceneCode != null and sceneCode != ''">scene_code = #{sceneCode},</if>
             <if test="dataType != null and dataType != ''">data_type = #{dataType},</if>
             <if test="datasetSceneId != null">dataset_scene_id = #{datasetSceneId},</if>
+            <if test="taskScene != null">task_scene = #{taskScene},</if>
             <if test="dataTypeSource != null and dataTypeSource != ''">data_type_source = #{dataTypeSource},</if>
             <if test="storageLocation != null and storageLocation != ''">storage_location = #{storageLocation},</if>
             <if test="apiUrl != null and apiUrl != ''">api_url = #{apiUrl},</if>
@@ -139,5 +148,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </set>
         where id = #{id}
     </update>
-
+    <update id="purgeMiningDataset">
+        update mining_dataset
+        set status = 'PURGED',
+            current_version_id = null,
+            storage_location = null,
+            updated_time = current_timestamp
+        where id = #{id}
+    </update>
 </mapper>

@@ -129,7 +129,7 @@ public class MiningModelTestService
 
         try
         {
-            MiningModel model = miningModelService.syncRuntimeStatus(record.getModelId(), true, record.getTestedBy());
+            MiningModel model = miningModelService.syncRuntimeStatus(record.getModelId(), false, record.getTestedBy());
             if (model == null || !MiningConstants.MODEL_STATUS_RUNNING.equals(model.getDeployStatus()))
             {
                 finishRealtimeFailure(taskId, recordId, start, "Model service is not running.");

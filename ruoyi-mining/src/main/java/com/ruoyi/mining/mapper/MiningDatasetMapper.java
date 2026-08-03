@@ -12,4 +12,5 @@ public interface MiningDatasetMapper
     public int insertMiningDataset(MiningDataset miningDataset);
 
     public int updateMiningDataset(MiningDataset miningDataset);
+    public int purgeMiningDataset(Long id);
 }

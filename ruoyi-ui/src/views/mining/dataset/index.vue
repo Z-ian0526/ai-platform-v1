@@ -140,11 +140,16 @@
                 <el-table-column label="说明" prop="remark" min-width="140" show-overflow-tooltip />
                 <el-table-column label="操作" width="290" fixed="right">
                   <template slot-scope="versionScope">
+                    <el-button
+                      v-if="archiveView !== 'archived'"
+                      type="text"
+                      icon="el-icon-download"
+                      @click="downloadVersionFile(versionScope.row)"
+                    >
+                      下载
+                    </el-button>
                     <el-button type="text" icon="el-icon-view" @click="openPreview(scope.row, versionScope.row)">
                       预览
-                    </el-button>
-                    <el-button type="text" icon="el-icon-download" @click="downloadVersionFile(versionScope.row)">
-                      下载
                     </el-button>
                     <el-button
                       v-if="archiveView !== 'archived' && versionScope.row.id !== scope.row.currentVersionId"
@@ -174,15 +179,6 @@
         <el-table-column label="数据集名称" prop="datasetName" min-width="260">
           <template slot-scope="scope">
             <div class="dataset-name-cell">
-              <el-button
-                size="mini"
-                plain
-                class="version-toggle"
-                :icon="isExpanded(scope.row) ? 'el-icon-arrow-up' : 'el-icon-arrow-down'"
-                @click.stop="toggleVersionPanel(scope.row)"
-              >
-                {{ isExpanded(scope.row) ? '收起版本' : '查看版本' }}
-              </el-button>
               <span class="dataset-name-text">{{ scope.row.datasetName }}</span>
             </div>
           </template>
@@ -197,7 +193,7 @@
         <el-table-column label="状态" prop="status" width="130">
           <template slot-scope="scope">
             <el-tag size="mini" :type="statusType(scope.row.status)">
-              {{ scope.row.status || '待维护' }}
+              {{ statusName(scope.row.status) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -206,15 +202,27 @@
             {{ scope.row.updatedTime || scope.row.updateTime || scope.row.createTime || '-' }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="240" fixed="right">
+        <el-table-column label="操作" width="260" fixed="right">
           <template slot-scope="scope">
+            <el-button
+              type="text"
+              class="version-toggle-action"
+              :icon="isExpanded(scope.row) ? 'el-icon-arrow-up' : 'el-icon-arrow-down'"
+              @click.stop="toggleVersionPanel(scope.row)"
+            >
+              {{ isExpanded(scope.row) ? '收起版本' : '查看版本' }}
+            </el-button>
             <el-button type="text" icon="el-icon-view"
               @click="openPreview(scope.row)">
               预览
             </el-button>
-            <el-button type="text" icon="el-icon-download"
-              @click="downloadVersion(scope.row)">
-              下载
+            <el-button
+              v-if="archiveView === 'archived'"
+              type="text"
+              icon="el-icon-refresh-left"
+              v-hasPermi="['mining:dataset:edit']"
+              @click="restoreArchivedDataset(scope.row)">
+              恢复
             </el-button>
             <el-button
               v-if="archiveView !== 'archived'"
@@ -355,11 +363,12 @@ import {
   changeDatasetStatus,
   deleteDataset,
   deleteDatasetVersion,
+  getNextDatasetVersionNo,
   listDataset,
   listDatasetVersions,
+  purgeDataset,
   setCurrentDatasetVersion,
-  uploadDatasetVersion,
-  getVersionDownloadUrl
+  uploadDatasetVersion
 } from '@/api/mining/dataset'
 import {
   addDatasetScene,
@@ -428,17 +437,29 @@ export default {
   methods: {
     getList() {
       this.loading = true
-      listDataset(this.queryParams).then(res => {
+      const versionStateMap = new Map(this.allDatasetList.map(item => [
+        item.id,
+        {
+          versions: item.versions || [],
+          versionLoading: item.versionLoading || false
+        }
+      ]))
+      const params = {
+        ...this.queryParams,
+        archiveView: this.archiveView
+      }
+      return listDataset(params).then(res => {
         const rows = res.rows || res.data || []
         this.allDatasetList = rows.map(item => ({
           ...item,
-          versions: [],
-          versionLoading: false
+          versions: versionStateMap.has(item.id) ? versionStateMap.get(item.id).versions : [],
+          versionLoading: versionStateMap.has(item.id) ? versionStateMap.get(item.id).versionLoading : false
         }))
       }).finally(() => { this.loading = false })
     },
     handleArchiveViewChange() {
       this.expandedDatasetIds = []
+      this.queryParams.pageNum = 1
       this.getList()
     },
     loadScenes() {
@@ -465,7 +486,7 @@ export default {
       }).finally(() => { this.sceneSaving = false })
     },
     removeScene(item) {
-      this.$confirm('确认删除场景“' + item.sceneName + '”吗？', '提示', {
+      this.$confirm("确认删除场景 " + item.sceneName + " 吗？", "提示", {
         type: 'warning'
       }).then(() => deleteDatasetScene(item.id))
         .then(() => {
@@ -523,9 +544,10 @@ export default {
             description: this.uploadForm.description || ''
           })
         }).then(() => {
-          this.$message.success('数据集已上传，初始版本为 v1.0')
+          this.$message.success('上传成功')
           this.uploadDialogVisible = false
-          this.getList()
+          this.queryParams.pageNum = 1
+          return this.getList()
         }).finally(() => { this.uploading = false })
       })
     },
@@ -546,36 +568,20 @@ export default {
     },
     loadVersions(row) {
       this.$set(row, 'versionLoading', true)
-      listDatasetVersions(row.id).then(res => {
+      return listDatasetVersions(row.id).then(res => {
         this.$set(row, 'versions', res.data || [])
       }).finally(() => { this.$set(row, 'versionLoading', false) })
     },
     openVersionDialog(row) {
       this.activeDataset = row
       this.versionFileList = []
-      // 先确保 versions 已加载，再计算下一版本号
-      const versions = row.versions || []
-      if (versions.length === 0) {
-        // 尚未展开过行，先加载版本再打开弹窗
-        listDatasetVersions(row.id).then(res => {
-          const loaded = res.data || []
-          this.$set(row, 'versions', loaded)
-          const nextIndex = loaded.length
-          this.versionForm = { versionNo: 'v1.' + nextIndex, remark: '', file: null }
-          this.versionDialogVisible = true
-          this.$nextTick(() => {
-            if (this.$refs.versionForm) this.$refs.versionForm.clearValidate()
-            if (this.$refs.versionUpload) this.$refs.versionUpload.clearFiles()
-          })
+      getNextDatasetVersionNo(row.id).then(res => {
+        this.versionForm = { versionNo: res.data || '', remark: '', file: null }
+        this.versionDialogVisible = true
+        this.$nextTick(() => {
+          if (this.$refs.versionForm) this.$refs.versionForm.clearValidate()
+          if (this.$refs.versionUpload) this.$refs.versionUpload.clearFiles()
         })
-        return
-      }
-      const nextIndex = versions.length
-      this.versionForm = { versionNo: 'v1.' + nextIndex, remark: '', file: null }
-      this.versionDialogVisible = true
-      this.$nextTick(() => {
-        if (this.$refs.versionForm) this.$refs.versionForm.clearValidate()
-        if (this.$refs.versionUpload) this.$refs.versionUpload.clearFiles()
       })
     },
     handleVersionFileChange(file, fileList) {
@@ -596,10 +602,14 @@ export default {
         formData.append('remark', this.versionForm.remark || '')
         this.versionUploading = true
         uploadDatasetVersion(this.activeDataset.id, formData).then(() => {
+          const datasetId = this.activeDataset.id
           this.$message.success('新版本已上传并设为当前版本')
           this.versionDialogVisible = false
-          this.loadVersions(this.activeDataset)
-          this.getList()
+          this.expandedDatasetIds = [datasetId]
+          return this.getList().then(() => {
+            const freshDataset = this.allDatasetList.find(item => item.id === datasetId)
+            if (freshDataset) return this.loadVersions(freshDataset)
+          })
         }).finally(() => { this.versionUploading = false })
       })
     },
@@ -612,7 +622,7 @@ export default {
     },
     deleteVersion(dataset, version) {
       const action = this.archiveView === 'archived' ? '删除' : '归档'
-      this.$confirm('确认' + action + '版本“' + version.versionNo + '”吗？文件记录将保留。', '提示', {
+      this.$confirm("确认" + action + "版本 " + version.versionNo + " 吗？文件记录将保留。", "提示", {
         type: 'warning'
       }).then(() => deleteDatasetVersion(dataset.id, version.id))
         .then(() => {
@@ -621,7 +631,7 @@ export default {
         }).catch(() => {})
     },
     handleDeleteDataset(row) {
-      this.$confirm('确认归档数据集“' + row.datasetName + '”吗？历史版本和文件不会删除。', '提示', {
+      this.$confirm("确认归档数据集 " + row.datasetName + " 吗？历史版本和文件不会删除。", "提示", {
         type: 'warning'
       }).then(() => deleteDataset(row.id))
         .then(() => {
@@ -632,26 +642,36 @@ export default {
         }).catch(() => {})
     },
     deleteArchivedDataset(row) {
-      this.$confirm('确认删除已归档数据集“' + row.datasetName + '”吗？删除后将不再显示在归档列表。', '删除数据集', {
+      this.$confirm("确认删除已归档数据集 " + row.datasetName + " 吗？删除后将不再显示在归档列表。", "删除数据集", {
         type: 'warning',
         confirmButtonText: '删除',
         confirmButtonClass: 'el-button--danger'
-      }).then(() => changeDatasetStatus(row.id, 'PURGED'))
+      }).then(() => purgeDataset(row.id))
         .then(() => {
           this.allDatasetList = this.allDatasetList.filter(item => item.id !== row.id)
           this.$message.success('已删除')
         }).catch(() => {})
     },
+    restoreArchivedDataset(row) {
+      this.$confirm("确认恢复已归档数据集 " + row.datasetName + " 吗？恢复后将回到未归档列表。", "恢复数据集", {
+        type: 'warning',
+        confirmButtonText: '恢复'
+      }).then(() => changeDatasetStatus(row.id, 'AVAILABLE'))
+        .then(() => {
+          this.allDatasetList = this.allDatasetList.filter(item => item.id !== row.id)
+          this.$message.success('数据集已恢复')
+        }).catch(() => {})
+    },
     deleteAllArchived() {
       const archivedItems = this.datasetList.slice()
       if (!archivedItems.length) return
-      this.$confirm('确认删除当前筛选下的 ' + archivedItems.length + ' 个已归档数据集吗？', '全部删除', {
+      this.$confirm("确认删除当前筛选下的 " + archivedItems.length + " 个已归档数据集吗？", "全部删除", {
         type: 'warning',
         confirmButtonText: '全部删除',
         confirmButtonClass: 'el-button--danger'
       }).then(() => {
         this.bulkDeleting = true
-        return Promise.all(archivedItems.map(item => changeDatasetStatus(item.id, 'PURGED')))
+        return Promise.all(archivedItems.map(item => purgeDataset(item.id)))
       }).then(() => {
         const ids = archivedItems.map(item => item.id)
         this.allDatasetList = this.allDatasetList.filter(item => !ids.includes(item.id))
@@ -665,7 +685,6 @@ export default {
 
     // ======== v2 新增方法 ========
 
-    // 跳转到预览页（统一入口：外层传 dataset，展开面板传 dataset + version）
     openPreview(dataset, version) {
       const versionId = version ? version.id : dataset.currentVersionId
       if (!versionId) {
@@ -678,17 +697,6 @@ export default {
       })
     },
 
-    // 下载当前版本的完整 ZIP（外层表格用）
-    downloadVersion(row) {
-      const versionId = row.currentVersionId
-      if (!versionId) {
-        this.$message.warning('该数据集没有当前版本')
-        return
-      }
-      window.open(getVersionDownloadUrl(row.id, versionId), '_blank')
-    },
-
-    // 下载指定版本的文件（展开面板内用）
     downloadVersionFile(version) {
       if (!version.fileRecordId) return
       downloadMiningFile(version.fileRecordId).then(blob => {
@@ -719,10 +727,19 @@ export default {
         PARSING: 'warning',
         PENDING_PARSE: 'info',
         PARSE_FAILED: 'danger',
-        DISABLED: 'info',
         DELETED: 'danger'
       }
       return map[status] || 'info'
+    },
+    statusName(status) {
+      const map = {
+        AVAILABLE: '可用',
+        PENDING_PARSE: '待解析',
+        PARSING: '解析中',
+        PARSE_FAILED: '解析失败',
+        DELETED: '已归档'
+      }
+      return map[status] || '未知'
     }
   }
 }
@@ -801,17 +818,13 @@ export default {
   gap: 10px;
   min-width: 0;
 }
-.version-toggle {
-  flex: 0 0 auto;
+.version-toggle-action {
   color: #0f766e;
-  border-color: #b8deda;
-  background: #f1fbf9;
+  font-weight: 600;
 }
-.version-toggle:hover,
-.version-toggle:focus {
-  color: #fff;
-  border-color: #0f766e;
-  background: #0f766e;
+.version-toggle-action:hover,
+.version-toggle-action:focus {
+  color: #0b5f59;
 }
 .dataset-name-text {
   min-width: 0;

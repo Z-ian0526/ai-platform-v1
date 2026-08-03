@@ -30,14 +30,32 @@
               placeholder="请选择版本"
               @change="switchVersion"
             >
-              <el-option v-for="v in versions" :key="v.id" :label="v.versionNo" :value="v.id" />
+              <el-option
+                v-for="v in filteredVersions"
+                :key="v.id"
+                :label="versionOptionLabel(v)"
+                :value="v.id"
+              />
             </el-select>
+          </label>
+          <label class="preview-selector purpose-selector">
+            <span>用途</span>
+            <el-radio-group v-model="subsetFilter" size="small" @change="switchSubsetFilter">
+              <el-radio-button label="ALL">全部</el-radio-button>
+              <el-radio-button label="TRAIN">训练集</el-radio-button>
+              <el-radio-button label="TEST">测试集</el-radio-button>
+            </el-radio-group>
           </label>
         </div>
       </div>
-      <el-button type="primary" size="small" icon="el-icon-download" @click="downloadVersion">
+      <div class="preview-topbar-actions">
+        <el-button size="small" icon="el-icon-refresh" :loading="rebuilding" :disabled="!versionId" @click="rebuildPreview">
+          重建预览
+        </el-button>
+        <el-button type="primary" size="small" icon="el-icon-download" :disabled="!versionId" @click="downloadVersion">
         下载完整数据集
-      </el-button>
+        </el-button>
+      </div>
     </div>
 
     <div class="preview-layout" :class="{ 'is-tree-collapsed': fileTreeCollapsed }" v-loading="loading">
@@ -76,9 +94,18 @@
             default-expand-all
             @node-click="handleNodeClick"
           >
-            <span class="tree-node" slot-scope="scope">
+            <span
+              class="tree-node"
+              :class="{ 'is-unavailable': scope.data.entryType === 'FILE' && scope.data.available === false }"
+              slot-scope="scope"
+            >
               <i :class="scope.data.entryType === 'DIR' ? 'el-icon-folder' : 'el-icon-document'"></i>
               <span class="tree-label">{{ scope.data.label }}</span>
+              <i
+                v-if="scope.data.entryType === 'FILE' && scope.data.available === false"
+                class="el-icon-warning-outline missing-file-icon"
+                title="文件已丢失，可重建预览"
+              ></i>
               <span v-if="scope.data.entryType === 'FILE'" class="node-size">
                 {{ formatFileSize(scope.data.fileSize) }}
               </span>
@@ -120,6 +147,7 @@
                     v-for="sample in group.items"
                     :key="sample.fileTreeId"
                     class="sample-card"
+                    :class="{ 'is-unavailable': sample.available === false }"
                     @click="previewSample(sample)"
                   >
                     <div class="sample-icon">
@@ -267,6 +295,7 @@ import {
   listDatasetVersions,
   previewDatasetV2,
   previewVersionFile,
+  rebuildDatasetPreview,
   getVersionFileBlob,
   getVersionDownloadUrl,
   getVersionFileDownloadUrl
@@ -283,7 +312,9 @@ export default {
       dataset: {},
       datasetOptions: [],
       versions: [],
+      subsetFilter: 'ALL',
       loading: false,
+      rebuilding: false,
       fileTree: [],
       treeData: [],
       fileCount: 0,
@@ -336,6 +367,10 @@ export default {
       return order.filter(type => groups[type] && groups[type].length)
         .map(type => ({ type, items: groups[type] }))
     },
+    filteredVersions() {
+      if (this.subsetFilter === 'ALL') return this.versions
+      return this.versions.filter(item => (item.subsetType || 'TRAIN') === this.subsetFilter)
+    },
     singleTableCols() {
       const rows = this.singlePreview && this.singlePreview.rows
       if (!rows || !rows.length) return []
@@ -368,6 +403,7 @@ export default {
   created() {
     this.datasetId = Number(this.$route.params.id)
     this.versionId = this.$route.query.versionId ? Number(this.$route.query.versionId) : null
+    this.subsetFilter = this.$route.query.subsetType || 'ALL'
     this.loadData()
   },
   mounted() {
@@ -394,9 +430,12 @@ export default {
         this.dataset = dsRes.data || {}
 
         const verRes = await listDatasetVersions(this.datasetId)
-        this.versions = verRes.data || []
-        if (!this.versionId && this.versions.length) {
-          this.versionId = this.versions[0].id
+        this.versions = this.normalizeVersions(verRes.data || [])
+        if (!this.versionId && this.filteredVersions.length) {
+          this.versionId = this.filteredVersions[0].id
+        }
+        if (this.versionId && !this.filteredVersions.some(item => Number(item.id) === Number(this.versionId))) {
+          this.versionId = this.filteredVersions.length ? this.filteredVersions[0].id : null
         }
 
         if (this.versionId) {
@@ -458,6 +497,7 @@ export default {
           fileSize: node.fileSize,
           entryPath: node.entryPath,
           objectKey: node.objectKey,
+          available: node.available,
           children: []
         }
       })
@@ -476,10 +516,21 @@ export default {
       this.resetPreviewState()
       this.loadPreview()
     },
+    switchSubsetFilter() {
+      const currentVisible = this.filteredVersions.some(item => Number(item.id) === Number(this.versionId))
+      if (!currentVisible) {
+        this.versionId = this.filteredVersions.length ? this.filteredVersions[0].id : null
+      }
+      this.resetPreviewState()
+      if (this.versionId) {
+        this.loadPreview()
+      }
+    },
     async switchDataset(datasetId) {
       if (Number(this.$route.params.id) === Number(datasetId)) return
       this.datasetId = Number(datasetId)
       this.versionId = null
+      this.subsetFilter = 'ALL'
       this.versions = []
       this.resetPreviewState()
       await this.$router.replace({
@@ -489,10 +540,19 @@ export default {
     },
     handleNodeClick(data) {
       if (!data || data.entryType !== 'FILE') return
+      if (data.available === false) {
+        this.$message.warning('文件已丢失，可尝试重建预览')
+        return
+      }
       this.openFilePreview(data.id)
     },
     previewSample(sample) {
-      if (sample && sample.fileTreeId) this.openFilePreview(sample.fileTreeId)
+      if (!sample || !sample.fileTreeId) return
+      if (sample.available === false) {
+        this.$message.warning('文件已丢失，可尝试重建预览')
+        return
+      }
+      this.openFilePreview(sample.fileTreeId)
     },
     openFilePreview(fileTreeId) {
       this.singleFileTreeId = fileTreeId
@@ -692,16 +752,84 @@ export default {
       if (!this.videoPreviewUrlMap[fileTreeId]) this.ensureVideoPreviewUrl(fileTreeId)
       return this.videoPreviewUrlMap[fileTreeId] || ''
     },
+    rebuildPreview() {
+      if (!this.datasetId || !this.versionId || this.rebuilding) return
+      this.rebuilding = true
+      rebuildDatasetPreview(this.datasetId, this.versionId).then(() => {
+        this.$message.success('预览已重建')
+        this.resetPreviewState()
+        return this.loadPreview()
+      }).catch(() => {
+        this.$message.error('重建预览失败，请确认原始压缩包仍存在')
+      }).finally(() => {
+        this.rebuilding = false
+      })
+    },
     downloadVersion() {
-      window.open(getVersionDownloadUrl(this.datasetId, this.versionId), '_blank')
+      const filename = (this.dataset.name || this.dataset.datasetName || 'dataset') + '.zip'
+      this.downloadByBlob(
+        getVersionDownloadUrl(this.datasetId, this.versionId),
+        filename
+      )
     },
     downloadSingleFile(fileTreeId) {
       const id = fileTreeId || this.singleFileTreeId
       if (!id) return
-      window.open(getVersionFileDownloadUrl(this.datasetId, this.versionId, id), '_blank')
+      // 从文件树中查找文件名
+      const node = this.findFileTreeNode(this.fileTree, id)
+      const filename = node ? (node.entryName || 'download') : 'download'
+      this.downloadByBlob(
+        getVersionFileDownloadUrl(this.datasetId, this.versionId, id),
+        filename
+      )
+    },
+
+    // 通用 Blob 下载（带 JWT 认证）
+    downloadByBlob(url, filename) {
+      const loading = this.$loading({
+        lock: true, text: '正在下载，请稍候', spinner: 'el-icon-loading',
+        background: 'rgba(0, 0, 0, 0.7)'
+      })
+      import('@/utils/request').then(({ default: request }) => {
+        request({ url, method: 'get', responseType: 'blob' }).then(data => {
+          const blob = new Blob([data])
+          const link = document.createElement('a')
+          link.href = window.URL.createObjectURL(blob)
+          link.download = filename
+          document.body.appendChild(link)
+          link.click()
+          document.body.removeChild(link)
+          window.URL.revokeObjectURL(link.href)
+        }).catch(() => {
+          this.$message.error('下载失败，请重试')
+        }).finally(() => loading.close())
+      })
+    },
+
+    // 在文件树查找节点
+    findFileTreeNode(nodes, fileTreeId) {
+      if (!nodes) return null
+      for (const node of nodes) {
+        if (node.id === fileTreeId) return node
+        if (node.children) {
+          const found = this.findFileTreeNode(node.children, fileTreeId)
+          if (found) return found
+        }
+      }
+      return null
     },
     goDatasetList() {
       this.$router.push('/mining/dataset')
+    },
+    normalizeVersions(list) {
+      return list.map(item => ({
+        ...item,
+        subsetType: item.subsetType || 'TRAIN'
+      }))
+    },
+    versionOptionLabel(version) {
+      const subsetName = version.subsetType === 'TEST' ? '测试集' : '训练集'
+      return version.versionNo + ' · ' + subsetName
     },
     sampleTypeName(type) {
       const map = {
@@ -775,6 +903,12 @@ export default {
   color: #1f2937;
   white-space: nowrap;
 }
+.preview-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
 .preview-selectors {
   display: flex;
   align-items: center;
@@ -791,6 +925,17 @@ export default {
 }
 .preview-selector ::v-deep .el-select {
   width: 190px;
+}
+.purpose-selector ::v-deep .el-radio-button__inner {
+  min-width: 64px;
+  border-color: #dbe3ef;
+  color: #0f766e;
+}
+.purpose-selector ::v-deep .el-radio-button__orig-radio:checked + .el-radio-button__inner {
+  border-color: #0f766e;
+  background: #0f766e;
+  box-shadow: -1px 0 0 0 #0f766e;
+  color: #fff;
 }
 .preview-selector ::v-deep .el-input__inner {
   height: 36px;
@@ -888,6 +1033,16 @@ export default {
 }
 .tree-node i {
   color: #64748b;
+}
+.tree-node.is-unavailable {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+.tree-node.is-unavailable i {
+  color: #f59e0b;
+}
+.missing-file-icon {
+  flex: 0 0 auto;
 }
 .tree-label {
   min-width: 0;
@@ -1032,6 +1187,16 @@ export default {
   box-shadow: 0 8px 18px rgba(37, 99, 235, .12);
   transform: translateY(-1px);
 }
+.sample-card.is-unavailable {
+  color: #9ca3af;
+  background: #f8fafc;
+  cursor: not-allowed;
+}
+.sample-card.is-unavailable:hover {
+  border-color: #f59e0b;
+  box-shadow: none;
+  transform: none;
+}
 .sample-icon {
   flex: 0 0 32px;
   width: 32px;
@@ -1168,12 +1333,14 @@ export default {
   .preview-topbar,
   .preview-title,
   .preview-selectors,
+  .preview-topbar-actions,
   .preview-selector,
   .section-head {
     align-items: flex-start;
     flex-direction: column;
   }
   .preview-selector,
+  .preview-topbar-actions,
   .preview-selector ::v-deep .el-select {
     width: 100%;
   }

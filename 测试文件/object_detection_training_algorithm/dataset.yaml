@@ -1,0 +1,12 @@
+# YOLO object detection dataset template.
+# Keep images and labels in parallel directories:
+#   images/train/a.jpg -> labels/train/a.txt
+#   images/val/b.jpg   -> labels/val/b.txt
+
+path: ./datasets/my_detection_dataset
+train: images/train
+val: images/val
+test:
+
+names:
+  0: target

@@ -8,7 +8,7 @@ export function getModel(modelId) {
   return request({ url: '/mining/model/' + modelId, method: 'get' })
 }
 
-export function uploadModel(data) {
+export function uploadModel(data, config) {
   return request({
     url: '/mining/model/upload',
     method: 'post',
@@ -17,7 +17,22 @@ export function uploadModel(data) {
     headers: {
       'Content-Type': 'multipart/form-data',
       repeatSubmit: false
-    }
+    },
+    ...(config || {})
+  })
+}
+
+export function validateModelImageArchive(data, config) {
+  return request({
+    url: '/mining/model/image-archive/validate',
+    method: 'post',
+    data: data,
+    timeout: 600000,
+    headers: {
+      'Content-Type': 'multipart/form-data',
+      repeatSubmit: false
+    },
+    ...(config || {})
   })
 }
 
@@ -73,6 +88,13 @@ export function startModel(modelId) {
   return request({ url: '/mining/model/' + modelId + '/start', method: 'post', timeout: 90000 })
 }
 
+export function getModelContainerFiles(modelId, path = '/') {
+  return request({
+    url: '/mining/model/' + modelId + '/container/files',
+    method: 'get',
+    params: { path }
+  })
+}
 export function getDeployList(modelId) {
   return request({ url: '/mining/model/deploy/list', method: 'get', params: { modelId } })
 }

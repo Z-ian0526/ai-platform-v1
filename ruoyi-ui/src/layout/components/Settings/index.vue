@@ -215,6 +215,17 @@ export default {
           value: val
         })
       }
+    },
+    appearanceMode: {
+      get() {
+        return this.$store.state.settings.appearanceMode
+      },
+      set(val) {
+        this.$store.dispatch('settings/changeSetting', {
+          key: 'appearanceMode',
+          value: val
+        })
+      }
     }
   },
   watch: {
@@ -281,6 +292,7 @@ export default {
             "sidebarLogo":${this.sidebarLogo},
             "dynamicTitle":${this.dynamicTitle},
             "footerVisible":${this.footerVisible},
+            "appearanceMode":"${this.appearanceMode}",
             "sideTheme":"${this.sideTheme}",
             "theme":"${this.theme}"
           }`

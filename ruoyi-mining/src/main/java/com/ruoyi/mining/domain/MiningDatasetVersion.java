@@ -18,6 +18,7 @@ public class MiningDatasetVersion
     private String originalName;
     private Long fileSize;
     private String fileExt;
+    private String subsetType;
 
     // v2 新增：多文件数据集支持
     private Long archiveFileId;   // 指向原始压缩包的 MiningFileRecord.id
@@ -52,6 +53,8 @@ public class MiningDatasetVersion
     public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
     public String getFileExt() { return fileExt; }
     public void setFileExt(String fileExt) { this.fileExt = fileExt; }
+    public String getSubsetType() { return subsetType; }
+    public void setSubsetType(String subsetType) { this.subsetType = subsetType; }
 
     public Long getArchiveFileId() { return archiveFileId; }
     public void setArchiveFileId(Long archiveFileId) { this.archiveFileId = archiveFileId; }

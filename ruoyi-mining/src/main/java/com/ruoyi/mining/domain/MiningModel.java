@@ -10,6 +10,7 @@ public class MiningModel extends BaseEntity
     private String modelName;
     private Long datasetSceneId;
     private String modelType;
+    private String taskScene;
     private String owner;
     private String status;
     private String visibility;
@@ -25,6 +26,7 @@ public class MiningModel extends BaseEntity
     private String buildFailReason;
     private String deployStatus;
     private String deployFailReason;
+    private String containerName;
     private String serviceUrl;
     private String apiUrl;
 
@@ -36,6 +38,8 @@ public class MiningModel extends BaseEntity
     public void setDatasetSceneId(Long datasetSceneId) { this.datasetSceneId = datasetSceneId; }
     public String getModelType() { return modelType; }
     public void setModelType(String modelType) { this.modelType = modelType; }
+    public String getTaskScene() { return taskScene; }
+    public void setTaskScene(String taskScene) { this.taskScene = taskScene; }
     public String getOwner() { return owner; }
     public void setOwner(String owner) { this.owner = owner; }
     public String getStatus() { return status; }
@@ -63,6 +67,8 @@ public class MiningModel extends BaseEntity
     public void setDeployStatus(String deployStatus) { this.deployStatus = deployStatus; }
     public String getDeployFailReason() { return deployFailReason; }
     public void setDeployFailReason(String deployFailReason) { this.deployFailReason = deployFailReason; }
+    public String getContainerName() { return containerName; }
+    public void setContainerName(String containerName) { this.containerName = containerName; }
     public String getServiceUrl() { return serviceUrl; }
     public void setServiceUrl(String serviceUrl) { this.serviceUrl = serviceUrl; }
     public String getApiUrl() { return apiUrl; }

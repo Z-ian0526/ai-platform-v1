@@ -32,7 +32,14 @@ public class MiningDatasetSceneServiceImpl implements IMiningDatasetSceneService
             throw new ServiceException("场景名称不能为空");
         }
         scene.setSceneName(name);
-        scene.setSceneCode("CUSTOM_" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT));
+        if (scene.getSceneCode() == null || scene.getSceneCode().trim().isEmpty())
+        {
+            scene.setSceneCode("CUSTOM_" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT));
+        }
+        else
+        {
+            scene.setSceneCode(scene.getSceneCode().trim());
+        }
         scene.setSort(scene.getSort() == null ? 100 : scene.getSort());
         scene.setStatus("0");
         scene.setCreateBy(createBy);
@@ -63,3 +70,4 @@ public class MiningDatasetSceneServiceImpl implements IMiningDatasetSceneService
         return sceneMapper.updateMiningDatasetScene(update);
     }
 }
+

@@ -19,12 +19,12 @@ import com.ruoyi.mining.parser.FileParserFactory;
 import com.ruoyi.mining.domain.MiningDataset;
 import com.ruoyi.mining.domain.MiningFileRecord;
 import com.ruoyi.mining.domain.MiningTask;
+import com.ruoyi.mining.domain.ResourceCategoryStandard;
 import com.ruoyi.mining.mapper.MiningDatasetMapper;
-import com.ruoyi.mining.domain.MiningDatasetScene;
 import com.ruoyi.mining.domain.MiningDatasetVersion;
-import com.ruoyi.mining.mapper.MiningDatasetSceneMapper;
 import com.ruoyi.mining.mapper.MiningDatasetVersionMapper;
 import com.ruoyi.mining.mapper.MiningFileRecordMapper;
+import com.ruoyi.mining.mapper.ResourceCategoryStandardMapper;
 import com.ruoyi.mining.service.IDatasetArchiveService;
 import com.ruoyi.mining.service.IMiningDatasetService;
 import com.ruoyi.mining.service.IMiningDatasetVersionService;
@@ -40,7 +40,7 @@ public class MiningDatasetServiceImpl implements IMiningDatasetService
     private MiningDatasetMapper miningDatasetMapper;
 
     @Autowired
-    private MiningDatasetSceneMapper datasetSceneMapper;
+    private ResourceCategoryStandardMapper categoryStandardMapper;
 
     @Autowired
     private MiningFileRecordMapper miningFileRecordMapper;
@@ -81,20 +81,22 @@ public class MiningDatasetServiceImpl implements IMiningDatasetService
     {
         if (miningDataset.getDatasetName() == null || miningDataset.getDatasetName().trim().isEmpty())
         {
-            throw new ServiceException("数据集名称不能为空");
+            throw new ServiceException("Dataset name cannot be empty");
         }
         if (miningDataset.getDatasetSceneId() == null)
         {
-            throw new ServiceException("请选择所属场景");
+            throw new ServiceException("Please select dataset specialty");
         }
-        MiningDatasetScene scene = datasetSceneMapper.selectMiningDatasetSceneById(miningDataset.getDatasetSceneId());
-        if (scene == null || !"0".equals(scene.getStatus()))
+        validateSpecialty(miningDataset.getDatasetSceneId());
+        validateCategoryCode("SCENE", miningDataset.getTaskScene(), "Please select a valid task scene");
+        validateCategoryCode("CATEGORY", miningDataset.getDataType(), "Please select a valid data type");
+        if (miningDataset.getTaskScene() != null)
         {
-            throw new ServiceException("所属场景不存在或已停用");
+            miningDataset.setTaskScene(miningDataset.getTaskScene().trim());
         }
-        if (!isValidDataType(miningDataset.getDataType()))
+        if (miningDataset.getDataType() != null)
         {
-            throw new ServiceException("请选择有效的数据类型");
+            miningDataset.setDataType(miningDataset.getDataType().trim());
         }
         if (miningDataset.getDataTypeSource() == null || miningDataset.getDataTypeSource().isEmpty())
         {
@@ -111,33 +113,23 @@ public class MiningDatasetServiceImpl implements IMiningDatasetService
             MiningFileRecord file = miningFileRecordMapper.selectMiningFileRecordById(fileRecordId);
             MiningDatasetVersion version = miningDatasetVersionService.createVersion(
                     miningDataset.getId(), "v1.0", fileRecordId,
-                    file == null ? null : file.getChecksum(), "初始版本", miningDataset.getCreateBy());
+                    file == null ? null : file.getChecksum(), "Initial version",
+                    normalizeSubsetType(miningDataset.getSubsetType()), miningDataset.getCreateBy());
+            updateCurrentVersion(miningDataset.getId(), version.getId(), miningDataset.getCreateBy());
             if (file != null && "zip".equalsIgnoreCase(file.getFileExt()))
             {
-                Map<String, Object> archiveResult;
-                try
-                {
-                    archiveResult = datasetArchiveService.rebuildArchiveFromFileRecord(
-                            fileRecordId, version.getId(), miningDataset.getCreateBy());
-                }
-                catch (Exception e)
-                {
-                    throw new ServiceException("数据集压缩包解析失败：" + e.getMessage())
-                            .setDetailMessage(e.toString());
-                }
-                String suggestedType = (String) archiveResult.get("dataType");
-                if (suggestedType != null && !"OTHER".equals(suggestedType)
-                        && (miningDataset.getDataType() == null || "OTHER".equals(miningDataset.getDataType())))
-                {
-                    MiningDataset update = new MiningDataset();
-                    update.setId(miningDataset.getId());
-                    update.setDataType(suggestedType);
-                    update.setDataTypeSource("AUTO");
-                    update.setUpdateBy(miningDataset.getCreateBy());
-                    miningDatasetMapper.updateMiningDataset(update);
-                }
+                miningTaskService.createTask(MiningConstants.TASK_DATASET_PARSE,
+                        "DATASET_VERSION", version.getId(), miningDataset.getCreateBy());
             }
-            updateCurrentVersion(miningDataset.getId(), version.getId(), miningDataset.getCreateBy());
+            else
+            {
+                miningDatasetVersionMapper.updateStatus(version.getId(), MiningConstants.VERSION_STATUS_AVAILABLE);
+                MiningDataset statusUpdate = new MiningDataset();
+                statusUpdate.setId(miningDataset.getId());
+                statusUpdate.setStatus(MiningConstants.DATASET_STATUS_AVAILABLE);
+                statusUpdate.setUpdateBy(miningDataset.getCreateBy());
+                miningDatasetMapper.updateMiningDataset(statusUpdate);
+            }
         }
         return rows;
     }
@@ -147,10 +139,8 @@ public class MiningDatasetServiceImpl implements IMiningDatasetService
     {
         if (miningDataset.getDataType() != null)
         {
-            if (!isValidDataType(miningDataset.getDataType()))
-            {
-                throw new ServiceException("数据类型无效");
-            }
+            validateCategoryCode("CATEGORY", miningDataset.getDataType(), "闂佽桨鑳舵晶妤€鐣垫担铏瑰暗閻犲洩灏欓埀顒傚厴瀵噣鎮╅搹顐ｇ彙");
+            miningDataset.setDataType(miningDataset.getDataType().trim());
             miningDataset.setDataTypeSource("MANUAL");
         }
         return miningDatasetMapper.updateMiningDataset(miningDataset);
@@ -172,13 +162,115 @@ public class MiningDatasetServiceImpl implements IMiningDatasetService
         update.setUpdateBy(createBy);
         miningDatasetMapper.updateMiningDataset(update);
 
-        // Trigger file parse
-        tryParseFile(dataset, createBy);
-
-        // Create task
+        // Create task; the worker performs the actual archive parsing.
         return miningTaskService.createTask(MiningConstants.TASK_DATASET_PARSE, "DATASET", id, createBy);
     }
 
+    @Override
+    public void processDatasetParseTask(String bizType, Long bizId, String updateBy)
+    {
+        MiningDatasetVersion version = resolveVersionForParseTask(bizType, bizId);
+        MiningDataset dataset = miningDatasetMapper.selectMiningDatasetById(version.getDatasetId());
+        if (dataset == null)
+        {
+            throw new ServiceException("Dataset does not exist");
+        }
+
+        Long fileRecordId = version.getArchiveFileId() != null
+                ? version.getArchiveFileId() : version.getFileRecordId();
+        if (fileRecordId == null)
+        {
+            fileRecordId = resolveFileRecordId(dataset.getStorageLocation());
+        }
+        if (fileRecordId == null)
+        {
+            failDatasetParse(dataset.getId(), version.getId(), updateBy);
+            throw new ServiceException("Dataset archive file does not exist");
+        }
+
+        MiningFileRecord file = miningFileRecordMapper.selectMiningFileRecordById(fileRecordId);
+        if (file == null || !"zip".equalsIgnoreCase(file.getFileExt()))
+        {
+            failDatasetParse(dataset.getId(), version.getId(), updateBy);
+            throw new ServiceException("Dataset archive file is not a valid ZIP record");
+        }
+
+        try
+        {
+            Map<String, Object> archiveResult = datasetArchiveService.rebuildArchiveFromFileRecord(
+                    fileRecordId, version.getId(), updateBy);
+            applyArchiveParseResult(dataset, version, archiveResult, updateBy);
+        }
+        catch (Exception e)
+        {
+            failDatasetParse(dataset.getId(), version.getId(), updateBy);
+            throw new ServiceException("Dataset archive parse failed: " + e.getMessage())
+                    .setDetailMessage(e.toString());
+        }
+    }
+
+    private MiningDatasetVersion resolveVersionForParseTask(String bizType, Long bizId)
+    {
+        if (bizId == null)
+        {
+            throw new ServiceException("Parse task has no business id");
+        }
+        if ("DATASET_VERSION".equalsIgnoreCase(bizType))
+        {
+            MiningDatasetVersion version = miningDatasetVersionMapper.selectMiningDatasetVersionById(bizId);
+            if (version == null)
+            {
+                throw new ServiceException("Dataset version does not exist");
+            }
+            return version;
+        }
+
+        MiningDataset dataset = miningDatasetMapper.selectMiningDatasetById(bizId);
+        if (dataset == null || dataset.getCurrentVersionId() == null)
+        {
+            throw new ServiceException("Dataset has no current version to parse");
+        }
+        MiningDatasetVersion version = miningDatasetVersionMapper.selectMiningDatasetVersionById(
+                dataset.getCurrentVersionId());
+        if (version == null)
+        {
+            throw new ServiceException("Dataset version does not exist");
+        }
+        return version;
+    }
+
+    private void applyArchiveParseResult(MiningDataset dataset, MiningDatasetVersion version,
+            Map<String, Object> archiveResult, String updateBy)
+    {
+        String suggestedType = (String) archiveResult.get("dataType");
+        if (suggestedType != null && !"OTHER".equals(suggestedType)
+                && (dataset.getDataType() == null || "OTHER".equals(dataset.getDataType())))
+        {
+            MiningDataset update = new MiningDataset();
+            update.setId(dataset.getId());
+            update.setDataType(suggestedType);
+            update.setDataTypeSource("AUTO");
+            update.setUpdateBy(updateBy);
+            miningDatasetMapper.updateMiningDataset(update);
+        }
+
+        MiningDataset statusUpdate = new MiningDataset();
+        statusUpdate.setId(dataset.getId());
+        statusUpdate.setStatus(MiningConstants.DATASET_STATUS_AVAILABLE);
+        statusUpdate.setUpdateBy(updateBy);
+        miningDatasetMapper.updateMiningDataset(statusUpdate);
+        updateCurrentVersion(dataset.getId(), version.getId(), updateBy);
+    }
+
+    private void failDatasetParse(Long datasetId, Long versionId, String updateBy)
+    {
+        miningDatasetVersionMapper.updateStatus(versionId, MiningConstants.VERSION_STATUS_PARSE_FAILED);
+        MiningDataset statusUpdate = new MiningDataset();
+        statusUpdate.setId(datasetId);
+        statusUpdate.setStatus(MiningConstants.DATASET_STATUS_PARSE_FAILED);
+        statusUpdate.setUpdateBy(updateBy);
+        miningDatasetMapper.updateMiningDataset(statusUpdate);
+    }
     @Override
     public void tryParseFile(MiningDataset dataset, String createBy)
     {
@@ -259,10 +351,36 @@ public class MiningDatasetServiceImpl implements IMiningDatasetService
         }
     }
 
-    private boolean isValidDataType(String dataType)
+    private void validateSpecialty(Long specialtyId)
     {
-        return "IMAGE".equals(dataType) || "TEXT".equals(dataType) || "TABLE".equals(dataType)
-                || "AUDIO".equals(dataType) || "OTHER".equals(dataType);
+        ResourceCategoryStandard standard = categoryStandardMapper.selectResourceCategoryStandardById(specialtyId);
+        if (standard == null || !"SPECIALTY".equals(standard.getCategoryType()))
+        {
+            throw new ServiceException("Dataset specialty does not exist");
+        }
+    }
+
+    private void validateCategoryCode(String categoryType, String categoryCode, String message)
+    {
+        String code = categoryCode == null ? "" : categoryCode.trim();
+        if (code.isEmpty() || categoryStandardMapper.selectByTypeAndCode(categoryType, code) == null)
+        {
+            throw new ServiceException(message);
+        }
+    }
+
+    private String normalizeSubsetType(String subsetType)
+    {
+        if (subsetType == null || subsetType.trim().isEmpty())
+        {
+            return "TRAIN";
+        }
+        String value = subsetType.trim().toUpperCase();
+        if (!"TRAIN".equals(value) && !"TEST".equals(value))
+        {
+            throw new ServiceException("Invalid dataset subset type");
+        }
+        return value;
     }
 
 
@@ -290,5 +408,27 @@ public class MiningDatasetServiceImpl implements IMiningDatasetService
         update.setUpdateBy(updateBy);
         miningDatasetMapper.updateMiningDataset(update);
         log.info("Dataset {} status changed: {} -> {}", id, dataset.getStatus(), newStatus);
+    }
+
+    @Override
+    @Transactional
+    public void purgeDataset(Long id, String updateBy)
+    {
+        MiningDataset dataset = miningDatasetMapper.selectMiningDatasetById(id);
+        if (dataset == null || "PURGED".equals(dataset.getStatus()))
+        {
+            throw new ServiceException("Dataset does not exist");
+        }
+        if (!"DELETED".equals(dataset.getStatus()))
+        {
+            throw new ServiceException("Please archive dataset before purge");
+        }
+        List<MiningDatasetVersion> versions = miningDatasetVersionService.listVersions(id, true);
+        for (MiningDatasetVersion version : versions)
+        {
+            miningDatasetVersionService.purgeVersionForDatasetPurge(id, version.getId(), updateBy);
+        }
+        miningDatasetMapper.purgeMiningDataset(id);
+        log.info("Dataset {} purged with {} versions", id, versions.size());
     }
 }

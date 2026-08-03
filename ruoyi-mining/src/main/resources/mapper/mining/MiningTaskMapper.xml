@@ -16,6 +16,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="result" column="result" />
         <result property="failReason" column="fail_reason" />
         <result property="retryCount" column="retry_count" />
+        <result property="maxRetryCount" column="max_retry_count" />
         <result property="streamKey" column="stream_key" />
         <result property="streamId" column="stream_id" />
         <result property="workerId" column="worker_id" />
@@ -30,7 +31,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectMiningTaskVo">
-        select id, task_no, task_type, biz_type, biz_id, status, priority, cast(payload as text) as payload, cast(result as text) as result, fail_reason, retry_count, stream_key, stream_id, worker_id, queued_time, started_time, finished_time, timeout_at, next_retry_time, created_by, created_time, updated_time from mining_task
+        select id, task_no, task_type, biz_type, biz_id, status, priority,
+               cast(payload as text) as payload, cast(result as text) as result,
+               fail_reason, retry_count, max_retry_count, stream_key, stream_id, worker_id,
+               queued_time, started_time, finished_time, timeout_at, next_retry_time,
+               created_by, created_time, updated_time
+        from mining_task
     </sql>
 
     <select id="selectMiningTaskList" parameterType="MiningTask" resultMap="MiningTaskResult">
@@ -68,6 +74,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="result != null and result != ''">result,</if>
             <if test="failReason != null and failReason != ''">fail_reason,</if>
             <if test="retryCount != null">retry_count,</if>
+            <if test="maxRetryCount != null">max_retry_count,</if>
             <if test="streamKey != null and streamKey != ''">stream_key,</if>
             <if test="streamId != null and streamId != ''">stream_id,</if>
             <if test="workerId != null and workerId != ''">worker_id,</if>
@@ -89,6 +96,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="result != null and result != ''">cast(#{result} as jsonb),</if>
             <if test="failReason != null and failReason != ''">#{failReason},</if>
             <if test="retryCount != null">#{retryCount},</if>
+            <if test="maxRetryCount != null">#{maxRetryCount},</if>
             <if test="streamKey != null and streamKey != ''">#{streamKey},</if>
             <if test="streamId != null and streamId != ''">#{streamId},</if>
             <if test="workerId != null and workerId != ''">#{workerId},</if>
@@ -115,6 +123,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="result != null and result != ''">result = cast(#{result} as jsonb),</if>
             <if test="failReason != null and failReason != ''">fail_reason = #{failReason},</if>
             <if test="retryCount != null">retry_count = #{retryCount},</if>
+            <if test="maxRetryCount != null">max_retry_count = #{maxRetryCount},</if>
             <if test="streamKey != null and streamKey != ''">stream_key = #{streamKey},</if>
             <if test="streamId != null and streamId != ''">stream_id = #{streamId},</if>
             <if test="workerId != null and workerId != ''">worker_id = #{workerId},</if>
@@ -135,6 +144,57 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             stream_id = null, worker_id = null, started_time = null, finished_time = null,
             next_retry_time = null, updated_time = current_timestamp
         where id = #{id}
+    </update>
+
+    <select id="selectDispatchableTasks" parameterType="Integer" resultMap="MiningTaskResult">
+        <include refid="selectMiningTaskVo"/>
+        where (
+            status = 'PENDING'
+            or (status = 'RETRYING' and retry_count &lt; coalesce(max_retry_count, 3))
+        )
+          and (next_retry_time is null or next_retry_time &lt;= current_timestamp)
+        order by priority desc, id asc
+        limit #{limit}
+    </select>
+
+    <update id="markExhaustedRetryTasks">
+        update mining_task
+        set status = 'FAILED',
+            fail_reason = coalesce(fail_reason, 'Retry limit exhausted'),
+            finished_time = current_timestamp,
+            updated_time = current_timestamp
+        where status = 'RETRYING'
+          and retry_count &gt;= coalesce(max_retry_count, 3)
+    </update>
+
+    <update id="markTaskQueued">
+        update mining_task
+        set status = 'QUEUED',
+            stream_key = #{streamKey},
+            stream_id = #{streamId},
+            queued_time = current_timestamp,
+            updated_time = current_timestamp
+        where id = #{id}
+          and status in ('PENDING', 'RETRYING')
+    </update>
+
+    <update id="markTaskRunning">
+        update mining_task
+        set status = 'RUNNING',
+            worker_id = #{workerId},
+            started_time = coalesce(started_time, current_timestamp),
+            updated_time = current_timestamp
+        where id = #{id}
+          and status in ('PENDING', 'QUEUED')
+    </update>
+
+    <update id="markTaskTimeout" parameterType="Long">
+        update mining_task
+        set status = 'TIMEOUT',
+            finished_time = current_timestamp,
+            updated_time = current_timestamp
+        where id = #{id}
+          and status = 'RUNNING'
     </update>
 
 </mapper>

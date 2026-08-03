@@ -22,6 +22,7 @@ import com.ruoyi.mining.service.IMiningModelIoTemplateService;
 public class ModelSchemaDetector
 {
     private static final Logger log = LoggerFactory.getLogger(ModelSchemaDetector.class);
+    private static final int MAX_REF_DEPTH = 20;
 
     @Autowired
     private IMiningModelIoTemplateService ioTemplateService;
@@ -156,9 +157,14 @@ public class ModelSchemaDetector
             JSONObject input = contentSchema(requestBody == null ? null : requestBody.getJSONObject("content"));
             JSONObject output = responseSchema(operation.getJSONObject("responses"));
             return new DetectedSchema(
-                    schemaText(resolveRefs(input, document, new HashSet<>())),
-                    schemaText(resolveRefs(output, document, new HashSet<>())),
+                    schemaText(resolveRefs(input, document, new HashSet<>(), 0)),
+                    schemaText(resolveRefs(output, document, new HashSet<>(), 0)),
                     null);
+        }
+        catch (StackOverflowError e)
+        {
+            log.warn("OpenAPI schema detection skipped: recursive schema refs exceeded JVM stack");
+            return null;
         }
         catch (Exception e)
         {
@@ -202,15 +208,29 @@ public class ModelSchemaDetector
         return media == null ? null : media.getJSONObject("schema");
     }
 
-    private JSONObject resolveRefs(JSONObject schema, JSONObject document, Set<String> resolving)
+    private JSONObject resolveRefs(JSONObject schema, JSONObject document, Set<String> resolving, int depth)
     {
         if (schema == null)
         {
             return null;
         }
-        String ref = schema.getString("$ref");
-        if (ref != null && ref.startsWith("#/") && resolving.add(ref))
+        if (depth > MAX_REF_DEPTH)
         {
+            JSONObject truncated = new JSONObject();
+            truncated.put("type", "object");
+            truncated.put("x-ref-truncated", true);
+            return truncated;
+        }
+        String ref = schema.getString("$ref");
+        if (ref != null && ref.startsWith("#/"))
+        {
+            if (!resolving.add(ref))
+            {
+                JSONObject circular = new JSONObject();
+                circular.put("$ref", ref);
+                circular.put("x-ref-circular", true);
+                return circular;
+            }
             Object target = document;
             for (String part : ref.substring(2).split("/"))
             {
@@ -218,16 +238,23 @@ public class ModelSchemaDetector
             }
             JSONObject resolved = target instanceof JSONObject
                     ? JSON.parseObject(JSON.toJSONString(target)) : schema;
-            resolving.remove(ref);
-            return resolveRefs(resolved, document, resolving);
+            try
+            {
+                return resolveRefs(resolved, document, resolving, depth + 1);
+            }
+            finally
+            {
+                resolving.remove(ref);
+            }
         }
 
-        for (Map.Entry<String, Object> entry : schema.entrySet())
+        JSONObject copy = JSON.parseObject(JSON.toJSONString(schema));
+        for (Map.Entry<String, Object> entry : new java.util.ArrayList<>(copy.entrySet()))
         {
             Object value = entry.getValue();
             if (value instanceof JSONObject)
             {
-                schema.put(entry.getKey(), resolveRefs((JSONObject) value, document, resolving));
+                copy.put(entry.getKey(), resolveRefs((JSONObject) value, document, resolving, depth + 1));
             }
             else if (value instanceof JSONArray)
             {
@@ -236,12 +263,12 @@ public class ModelSchemaDetector
                 {
                     if (array.get(i) instanceof JSONObject)
                     {
-                        array.set(i, resolveRefs(array.getJSONObject(i), document, resolving));
+                        array.set(i, resolveRefs(array.getJSONObject(i), document, resolving, depth + 1));
                     }
                 }
             }
         }
-        return schema;
+        return copy;
     }
 
     private String predictPath(String serviceUrl, String apiUrl)

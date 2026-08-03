@@ -1,5 +1,7 @@
 package com.ruoyi.mining.worker;
 
+import java.lang.management.ManagementFactory;
+import java.net.InetAddress;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -18,8 +20,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import com.ruoyi.mining.constants.MiningConstants;
 import com.ruoyi.mining.domain.MiningTask;
+import com.ruoyi.mining.service.IMiningDatasetService;
 import com.ruoyi.mining.service.IMiningTaskLogService;
 import com.ruoyi.mining.service.IMiningTaskService;
+import com.ruoyi.mining.service.IMiningTrainingJobService;
 import com.ruoyi.mining.service.impl.DeploymentService;
 import com.ruoyi.mining.service.impl.MiningModelTestService;
 
@@ -27,7 +31,7 @@ import com.ruoyi.mining.service.impl.MiningModelTestService;
 public class TaskWorkerService
 {
     private static final Logger log = LoggerFactory.getLogger(TaskWorkerService.class);
-    private static final String CONSUMER_NAME = MiningConstants.STREAM_CONSUMER_PREFIX + "1";
+    private static final String CONSUMER_NAME = buildConsumerName();
 
     @Autowired
     private StreamOperations<String, Object, Object> streamOperations;
@@ -39,10 +43,16 @@ public class TaskWorkerService
     private IMiningTaskLogService miningTaskLogService;
 
     @Autowired
+    private IMiningDatasetService miningDatasetService;
+
+    @Autowired
     private DeploymentService deploymentService;
 
     @Autowired
     private MiningModelTestService miningModelTestService;
+
+    @Autowired
+    private IMiningTrainingJobService miningTrainingJobService;
 
     @Scheduled(fixedDelay = 5000)
     public void poll()
@@ -126,6 +136,18 @@ public class TaskWorkerService
     {
         MiningTask task = miningTaskService.selectMiningTaskById(taskId);
         if (task == null) return;
+        if (isTerminal(task.getStatus()))
+        {
+            miningTaskLogService.log(taskId, "INFO", "Worker skipped terminal task: " + task.getStatus());
+            return;
+        }
+        if (!miningTaskService.markRunning(taskId, CONSUMER_NAME))
+        {
+            MiningTask latest = miningTaskService.selectMiningTaskById(taskId);
+            miningTaskLogService.log(taskId, "INFO", "Worker skipped unclaimable task: "
+                    + (latest == null ? "NOT_FOUND" : latest.getStatus()));
+            return;
+        }
 
         String taskType = task.getTaskType();
         Long bizId = task.getBizId();
@@ -135,7 +157,12 @@ public class TaskWorkerService
 
         try
         {
-            if (MiningConstants.TASK_IMAGE_VALIDATE.equals(taskType))
+            if (MiningConstants.TASK_DATASET_PARSE.equals(taskType))
+            {
+                miningDatasetService.processDatasetParseTask(bizType, bizId, CONSUMER_NAME);
+                miningTaskService.processSuccess(taskId, "{\"parsed\":true}");
+            }
+            else if (MiningConstants.TASK_IMAGE_VALIDATE.equals(taskType))
             {
                 deploymentService.handleImageValidate(taskId, bizType, bizId);
             }
@@ -158,6 +185,10 @@ public class TaskWorkerService
             else if (MiningConstants.TASK_MODEL_REDEPLOY.equals(taskType))
             {
                 deploymentService.handleRedeploy(taskId, bizType, bizId);
+            }
+            else if (MiningConstants.TASK_TRAINING_JOB_RUN.equals(taskType))
+            {
+                miningTrainingJobService.runTrainingJob(taskId, bizId);
             }
             else
             {
@@ -183,6 +214,28 @@ public class TaskWorkerService
         {
             miningTaskLogService.log(taskId, "ERROR", "Process failed: " + e.getMessage());
             miningTaskService.processFailure(taskId, e.getMessage());
+        }
+    }
+
+    private boolean isTerminal(String status)
+    {
+        return MiningConstants.STATUS_SUCCESS.equals(status)
+                || MiningConstants.STATUS_FAILED.equals(status)
+                || MiningConstants.STATUS_CANCELLED.equals(status)
+                || MiningConstants.STATUS_TIMEOUT.equals(status);
+    }
+
+    private static String buildConsumerName()
+    {
+        try
+        {
+            String host = InetAddress.getLocalHost().getHostName();
+            String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
+            return MiningConstants.STREAM_CONSUMER_PREFIX + host + "-" + pid;
+        }
+        catch (Exception e)
+        {
+            return MiningConstants.STREAM_CONSUMER_PREFIX + java.util.UUID.randomUUID();
         }
     }
 }

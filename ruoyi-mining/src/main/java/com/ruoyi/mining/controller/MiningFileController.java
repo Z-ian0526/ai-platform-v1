@@ -35,8 +35,18 @@ public class MiningFileController extends BaseController
                              @RequestParam(value = "bizType", required = false) String bizType,
                              @RequestParam(value = "bizId", required = false) Long bizId)
     {
+        if ("DATASET".equalsIgnoreCase(bizType) && !isZipFile(file))
+        {
+            return error("数据集文件仅支持 .zip 格式");
+        }
         MiningFileRecord record = miningFileRecordService.uploadFile(file, bizType, bizId, getUsername());
         return success(record);
+    }
+
+    private boolean isZipFile(MultipartFile file)
+    {
+        String originalName = file == null ? null : file.getOriginalFilename();
+        return originalName != null && originalName.toLowerCase().endsWith(".zip");
     }
 
     @PreAuthorize("@ss.hasPermi('mining:file:query')")

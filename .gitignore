@@ -97,6 +97,12 @@ _upstream_RuoYi-Vue/
 # Large test model files (exceed GitHub file size limit)
 
 # Large test/dataset files (exceed GitHub file size limit)
-╡Бйтнд╪Ч/model/image-classifier/model_quantized.onnx
-╡Бйтнд╪Ч/model/image-classifier-deploy.zip
-╡Бйтнд╪Ч/dataset/zip/mnist_png.tar.gz
+О©╫О©╫О©╫О©╫О©╫д╪О©╫/model/image-classifier/model_quantized.onnx
+О©╫О©╫О©╫О©╫О©╫д╪О©╫/model/image-classifier-deploy.zip
+О©╫О©╫О©╫О©╫О©╫д╪О©╫/dataset/zip/mnist_png.tar.gz
+
+# Local heavy/runtime artifacts
+.venv-yolo/
+.codex-backups/
+*.pt
+*.onnx

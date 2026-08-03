@@ -16,8 +16,11 @@ public interface IMiningDatasetService
     public com.ruoyi.mining.domain.MiningTask createParseTask(Long id, String createBy);
 
     public void changeStatus(Long id, String newStatus, String updateBy);
+    public void purgeDataset(Long id, String updateBy);
 
     public void updateCurrentVersion(Long datasetId, Long versionId, String updateBy);
+
+    public void processDatasetParseTask(String bizType, Long bizId, String updateBy);
 
     /**
      * Parse the file associated with the given dataset by its storage_location.

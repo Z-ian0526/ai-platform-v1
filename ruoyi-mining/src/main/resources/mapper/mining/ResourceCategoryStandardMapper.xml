@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.mining.mapper.ResourceCategoryStandardMapper">
+    <resultMap type="ResourceCategoryStandard" id="ResourceCategoryStandardResult">
+        <id property="id" column="id" />
+        <result property="categoryType" column="category_type" />
+        <result property="categoryName" column="category_name" />
+        <result property="categoryCode" column="category_code" />
+        <result property="createBy" column="created_by" />
+        <result property="createTime" column="created_time" />
+        <result property="updateBy" column="updated_by" />
+        <result property="updateTime" column="updated_time" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, category_type, category_name, category_code, created_by, created_time, updated_by, updated_time
+        from resource_category_standard
+    </sql>
+
+    <select id="selectResourceCategoryStandardList" parameterType="ResourceCategoryStandard" resultMap="ResourceCategoryStandardResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="categoryType != null and categoryType != ''">and category_type = #{categoryType}</if>
+            <if test="categoryName != null and categoryName != ''">and category_name like concat('%', #{categoryName}, '%')</if>
+        </where>
+        order by id
+    </select>
+
+    <select id="selectResourceCategoryStandardById" parameterType="Long" resultMap="ResourceCategoryStandardResult">
+        <include refid="selectVo"/> where id = #{id}
+    </select>
+
+    <select id="selectByTypeAndCode" resultMap="ResourceCategoryStandardResult">
+        <include refid="selectVo"/>
+        where category_type = #{categoryType} and category_code = #{categoryCode}
+        limit 1
+    </select>
+
+    <insert id="insertResourceCategoryStandard" parameterType="ResourceCategoryStandard" useGeneratedKeys="true" keyProperty="id">
+        insert into resource_category_standard(category_type, category_name, category_code, created_by, created_time)
+        values(#{categoryType}, #{categoryName}, #{categoryCode}, #{createBy}, current_timestamp)
+    </insert>
+
+    <update id="updateResourceCategoryStandard" parameterType="ResourceCategoryStandard">
+        update resource_category_standard
+        <set>
+            <if test="categoryType != null and categoryType != ''">category_type = #{categoryType},</if>
+            <if test="categoryName != null and categoryName != ''">category_name = #{categoryName},</if>
+            <if test="categoryCode != null and categoryCode != ''">category_code = #{categoryCode},</if>
+            <if test="updateBy != null and updateBy != ''">updated_by = #{updateBy},</if>
+            updated_time = current_timestamp
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteResourceCategoryStandardById" parameterType="Long">
+        delete from resource_category_standard where id = #{id}
+    </delete>
+</mapper>

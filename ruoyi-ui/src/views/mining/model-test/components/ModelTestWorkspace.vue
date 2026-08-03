@@ -33,23 +33,17 @@
               placement="top"
               effect="light"
             >
-              <el-tag
+              <el-button
                 size="mini"
-                :type="templateStatus.type"
-                effect="plain"
-                class="template-status-tag"
+                plain
+                icon="el-icon-setting"
+                :type="templateConfigButtonType"
+                class="template-config-button"
+                @click="openTemplateDialog"
               >
-                {{ templateStatus.text }}
-              </el-tag>
+                输入输出配置
+              </el-button>
             </el-tooltip>
-            <el-button
-              size="mini"
-              plain
-              icon="el-icon-setting"
-              @click="openTemplateDialog"
-            >
-              配置
-            </el-button>
             <el-tag v-if="templateLoading" size="mini" type="info">读取模板中</el-tag>
           </div>
         </div>
@@ -182,39 +176,16 @@
           <div class="preset-desc">{{ selectedPreset.description || '选择预设后可继续微调高级 Schema。' }}</div>
         </div>
         <div class="preset-controls">
-          <el-select v-model="selectedTaskType" size="small" style="width: 180px">
+          <el-select v-model="selectedTaskType" size="small" style="width: 180px" @change="applySelectedPreset">
             <el-option
-              v-for="item in taskOptions"
+              v-for="item in templateTaskOptions"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </el-select>
-          <el-button size="small" plain @click="applySelectedPreset">应用预设</el-button>
-          <el-button
-            size="small"
-            icon="el-icon-refresh"
-            :loading="detectingTemplate"
-            @click="detectTemplate"
-          >
-            自动识别
-          </el-button>
         </div>
       </div>
-      <el-alert
-        :title="templateStatus.detail"
-        :type="templateStatus.alertType"
-        :closable="false"
-        show-icon
-        class="template-config-tip"
-      />
-      <el-alert
-        title="输入 Schema 保存后，试验场会立即按配置生成自定义输入控件；镜像若提供 /schema 或 OpenAPI，也可以先尝试自动解析。"
-        type="info"
-        :closable="false"
-        show-icon
-        class="template-config-tip"
-      />
       <el-tabs v-model="templateActiveTab">
         <el-tab-pane label="输入 Schema" name="input">
           <el-input
@@ -234,33 +205,8 @@
             class="template-editor"
           />
         </el-tab-pane>
-        <el-tab-pane label="示例请求" name="request">
-          <el-input
-            v-model="templateForm.exampleRequest"
-            type="textarea"
-            :rows="12"
-            placeholder="填写示例 JSON 请求；为空则保存为 {}"
-            class="template-editor"
-          />
-        </el-tab-pane>
-        <el-tab-pane label="示例响应" name="response">
-          <el-input
-            v-model="templateForm.exampleResponse"
-            type="textarea"
-            :rows="12"
-            placeholder="填写示例 JSON 响应；为空则保存为 {}"
-            class="template-editor"
-          />
-        </el-tab-pane>
       </el-tabs>
       <div slot="footer">
-        <el-button
-          icon="el-icon-refresh"
-          :loading="detectingTemplate"
-          @click="detectTemplate"
-        >
-          自动解析
-        </el-button>
         <el-button @click="templateDialogVisible = false">取消</el-button>
         <el-button
           type="primary"
@@ -275,7 +221,7 @@
 </template>
 
 <script>
-import { detectIoTemplate, getApiConfig, getIoTemplate, saveIoTemplate } from '@/api/mining/model'
+import { getApiConfig, getIoTemplate, saveIoTemplate } from '@/api/mining/model'
 import { getTestRecord, realtimeInfer } from '@/api/mining/modelTest'
 import DynamicSchemaForm from './DynamicSchemaForm'
 import DynamicResultRenderer from './DynamicResultRenderer'
@@ -303,7 +249,6 @@ export default {
       rawInput: '{}',
       apiUrl: '',
       sending: false,
-      detectingTemplate: false,
       savingTemplate: false,
       templateDialogVisible: false,
       templateActiveTab: 'input',
@@ -354,13 +299,42 @@ export default {
       }
     },
     selectedPreset() {
+      if (this.selectedTaskType === 'detected') {
+        return {
+          value: 'detected',
+          label: '已自动解析',
+          description: '模型上传部署后自动解析得到的输入输出模板。'
+        }
+      }
       return clonePreset(this.selectedTaskType)
+    },
+    templateTaskOptions() {
+      const options = this.taskOptions.filter(item => item.value !== 'auto')
+      const source = schemaTemplateSource(this.inputSchema) || schemaTemplateSource(this.outputSchema)
+      if (source !== 'detected') {
+        return options
+      }
+      return [
+        {
+          value: 'detected',
+          label: '已自动解析',
+          description: '模型上传部署后自动解析得到的输入输出模板。'
+        },
+        ...options
+      ]
+    },
+    templateConfigButtonType() {
+      if (!this.hasSchema && !this.hasOutputSchema) return 'warning'
+      const source = schemaTemplateSource(this.inputSchema) || schemaTemplateSource(this.outputSchema)
+      if (source === 'detected') return 'success'
+      if (source === 'manual') return 'primary'
+      return ''
     },
     templateStatus() {
       if (!this.hasSchema && !this.hasOutputSchema) {
         return {
           text: '未配置',
-          detail: '当前模型还没有输入输出模板，可自动识别或选择一个任务类型预设。',
+          detail: '当前模型还没有输入输出模板，可选择一个任务类型预设。',
           type: 'warning',
           alertType: 'warning'
         }
@@ -370,7 +344,7 @@ export default {
       const taskLabel = this.taskLabel(taskType)
       if (source === 'detected') {
         return {
-          text: '已自动识别',
+          text: '已自动解析',
           detail: `已从模型服务识别到${taskLabel || '输入输出'}模板，可继续手动微调。`,
           type: 'success',
           alertType: 'success'
@@ -416,8 +390,7 @@ export default {
         const template = templateRes.data || {}
         this.inputSchema = this.parseJson(template.inputSchema, {})
         this.outputSchema = this.parseJson(template.outputSchema, {})
-        this.selectedTaskType = schemaTaskType(this.inputSchema) ||
-          schemaTaskType(this.outputSchema) || 'generic_json'
+        this.selectedTaskType = this.resolveSelectedTaskType()
         this.templateForm = {
           inputSchema: this.formatJsonText(template.inputSchema, '{}'),
           outputSchema: this.formatJsonText(template.outputSchema, '{}'),
@@ -446,35 +419,26 @@ export default {
         this.templateLoading = false
       })
     },
-    detectTemplate() {
-      this.detectingTemplate = true
-      detectIoTemplate(this.model.id).then(res => {
-        const data = res.data || {}
-        if (data.success || data.skipped) {
-          this.$message.success(data.skipped ? '输入输出模板已存在' : '已解析输入输出模板')
-          this.loadModelConfig()
-          return
-        }
-        this.$message.warning(data.message || '未解析到输入输出模板，请确认镜像暴露 /schema 或 OpenAPI')
-      }).catch(error => {
-        this.$message.error((error && error.message) || '输入参数解析失败')
-      }).finally(() => {
-        this.detectingTemplate = false
-      })
-    },
+
     openTemplateDialog() {
       this.templateActiveTab = 'input'
-      this.selectedTaskType = schemaTaskType(this.inputSchema) ||
-        schemaTaskType(this.outputSchema) || this.selectedTaskType || 'generic_json'
+      this.selectedTaskType = this.resolveSelectedTaskType()
       this.templateDialogVisible = true
+    },
+    resolveSelectedTaskType() {
+      const source = schemaTemplateSource(this.inputSchema) || schemaTemplateSource(this.outputSchema)
+      if (source === 'detected') {
+        return 'detected'
+      }
+      return schemaTaskType(this.inputSchema) ||
+        schemaTaskType(this.outputSchema) || this.selectedTaskType || 'generic_json'
     },
     taskLabel(value) {
       const option = this.taskOptions.find(item => item.value === value)
       return option ? option.label : ''
     },
     applySelectedPreset() {
-      if (this.selectedTaskType === 'auto') {
-        this.detectTemplate()
+      if (this.selectedTaskType === 'detected') {
         return
       }
       const preset = clonePreset(this.selectedTaskType)
@@ -523,7 +487,7 @@ export default {
       const data = this.parseJson(schemaText, {})
       if (!data || typeof data !== 'object' || Array.isArray(data) || !data.type) return schemaText
       data['x-template-source'] = source
-      if (!data['x-task-type'] && this.selectedTaskType && this.selectedTaskType !== 'auto') {
+      if (!data['x-task-type'] && this.selectedTaskType && !['auto', 'detected'].includes(this.selectedTaskType)) {
         data['x-task-type'] = this.selectedTaskType
       }
       return JSON.stringify(data, null, 2)
@@ -805,13 +769,7 @@ export default {
 .panel-head p { margin: 5px 0 0; color: #7b8496; font-size: 12px; }
 .panel-note { color: #8a93a5; }
 .template-actions { display: flex; align-items: center; gap: 8px; }
-.template-status-tag {
-  max-width: 92px;
-  overflow: hidden;
-  border-radius: 5px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
+.template-config-button { min-width: 116px; }
 .template-preset-panel {
   display: flex;
   align-items: center;

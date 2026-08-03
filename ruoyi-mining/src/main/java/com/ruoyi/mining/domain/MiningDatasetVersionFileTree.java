@@ -19,6 +19,7 @@ public class MiningDatasetVersionFileTree
     private String objectKey;
     private String checksum;
     private Integer sortOrder;
+    private Boolean available;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -55,4 +56,7 @@ public class MiningDatasetVersionFileTree
 
     public Integer getSortOrder() { return sortOrder; }
     public void setSortOrder(Integer sortOrder) { this.sortOrder = sortOrder; }
+
+    public Boolean getAvailable() { return available; }
+    public void setAvailable(Boolean available) { this.available = available; }
 }

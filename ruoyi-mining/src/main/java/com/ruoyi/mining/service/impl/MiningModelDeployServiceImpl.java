@@ -77,4 +77,15 @@ public class MiningModelDeployServiceImpl implements IMiningModelDeployService
             throw new ServiceException("Unable to stop model deployment: " + reason);
         }
     }
+
+    @Override
+    public void removeForDelete(Long modelId)
+    {
+        DeployResult result = deployProviderSelector.currentProvider().undeploy(modelId);
+        if (!Boolean.TRUE.equals(result.getSuccess()))
+        {
+            String reason = result.getFailReason() != null ? result.getFailReason() : result.getMessage();
+            throw new ServiceException("Unable to remove model deployment: " + reason);
+        }
+    }
 }

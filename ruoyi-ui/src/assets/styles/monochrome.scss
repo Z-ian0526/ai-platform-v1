@@ -29,6 +29,25 @@
   --ease-standard: cubic-bezier(.2, .8, .2, 1);
 }
 
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --mono-black: #f1f5f9;
+  --mono-ink: #e5edf6;
+  --mono-gray: #9aaabb;
+  --mono-muted: #73859a;
+  --mono-line: #263446;
+  --mono-line-soft: #1f2d3d;
+  --mono-surface: #172033;
+  --mono-canvas: #0f172a;
+  --mono-canvas-deep: #0b131d;
+  --mono-primary: #35c6b7;
+  --mono-primary-hover: #5eead4;
+  --mono-info: #60a5fa;
+  --mono-success: #34d399;
+  --mono-warning: #fbbf24;
+  --mono-danger: #f87171;
+}
+
 html,
 body,
 #app {
@@ -883,7 +902,7 @@ select {
   }
 }
 
-// Model test: predictable cards and a 42/58 workspace.
+// Model test: marketplace-style selection and a 42/58 workspace.
 .model-test-page {
   .page-head {
     min-height: 104px;
@@ -891,15 +910,26 @@ select {
   }
 
   .model-gallery {
-    margin-top: var(--layout-section-gap) !important;
-    padding: var(--layout-card-padding) !important;
+    margin-top: 0 !important;
+    padding: 0 !important;
   }
 
   .gallery-toolbar {
     display: grid !important;
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 680px);
     gap: var(--layout-section-gap) !important;
     margin-bottom: var(--layout-section-gap) !important;
+  }
+
+  .model-market-layout {
+    gap: var(--layout-section-gap) !important;
+  }
+
+  .filter-rail,
+  .model-market-main {
+    border-color: var(--mono-line) !important;
+    background-color: var(--mono-surface) !important;
+    box-shadow: none !important;
   }
 
   .filters {
@@ -907,14 +937,14 @@ select {
   }
 
   .card-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(auto-fill, minmax(292px, 1fr)) !important;
     gap: var(--layout-section-gap) !important;
   }
 
   .model-card {
-    height: 268px;
-    min-height: 268px !important;
-    padding: 24px 20px 18px !important;
+    height: auto;
+    min-height: 196px !important;
+    padding: 16px !important;
   }
 
   .workspace {
@@ -963,13 +993,13 @@ select {
   }
 
   .model-test-page .card-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
   }
 }
 
 @media (min-width: 1200px) and (max-width: 1599px) {
   .model-test-page .card-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
   }
 }
 
@@ -1042,5 +1072,254 @@ select {
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
     animation-duration: .01ms !important;
+  }
+}
+
+html[data-theme="dark"],
+html[data-theme="dark"] body,
+html[data-theme="dark"] #app {
+  color: var(--mono-ink);
+  background: var(--mono-canvas) !important;
+}
+
+html[data-theme="dark"] {
+  scrollbar-color: #334155 #0f172a;
+
+  ::-webkit-scrollbar-track {
+    background-color: #0f172a;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #334155;
+  }
+
+  .app-wrapper,
+  .main-container,
+  .app-main,
+  .app-container,
+  .components-container,
+  .mining-page,
+  .model-page,
+  .home-container,
+  .agent-container,
+  .dashboard-container,
+  .model-test-page,
+  .page-body {
+    color: var(--mono-ink) !important;
+    background: var(--mono-canvas) !important;
+  }
+
+  .fixed-header,
+  .navbar,
+  .tags-view-container,
+  .copyright {
+    color: var(--mono-ink) !important;
+    border-color: var(--mono-line) !important;
+    background: rgba(15, 23, 42, .96) !important;
+    box-shadow: none !important;
+  }
+
+  .copyright {
+    color: var(--mono-gray) !important;
+  }
+
+  #app .sidebar-container,
+  #app .sidebar-container .sidebar-theme-wrapper,
+  #app .sidebar-logo-container {
+    background: #0b131d !important;
+  }
+
+  #app .sidebar-container {
+    box-shadow: 6px 0 24px rgba(2, 6, 23, .42) !important;
+  }
+
+  .navbar .right-menu-item,
+  .tags-view-container .tags-view-item {
+    color: var(--mono-gray) !important;
+  }
+
+  .tags-view-container .tags-view-item.active {
+    color: var(--mono-ink) !important;
+    border-bottom-color: var(--mono-primary) !important;
+    background: transparent !important;
+  }
+
+  .el-card,
+  .el-dialog,
+  .el-drawer,
+  .el-message-box,
+  .el-popover,
+  .el-dropdown-menu,
+  .el-select-dropdown,
+  .content-panel,
+  .filter-card,
+  .table-card,
+  .chart-panel,
+  .recent-section,
+  .metric-card,
+  .agent-card,
+  .model-card,
+  .model-gallery,
+  .model-summary,
+  .workspace .panel,
+  .test-workspace,
+  .hero-section,
+  .page-hero,
+  .dashboard-hero,
+  .hero-side {
+    color: var(--mono-ink) !important;
+    border-color: var(--mono-line) !important;
+    background-color: var(--mono-surface) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+
+  .el-card__header,
+  .el-dialog__header,
+  .el-dialog__footer,
+  .el-drawer__header,
+  .el-table th,
+  .el-table thead,
+  .table-head,
+  .panel-head,
+  .card-footer,
+  .scene-card,
+  .version-panel,
+  .chart-placeholder,
+  .distribution-box,
+  .tree-border,
+  .tree-sidebar {
+    color: var(--mono-ink) !important;
+    border-color: var(--mono-line-soft) !important;
+    background: #111827 !important;
+  }
+
+  .el-input__inner,
+  .el-textarea__inner,
+  .el-select .el-input__inner,
+  .el-input-number,
+  .el-range-editor.el-input__inner {
+    color: var(--mono-ink) !important;
+    border-color: #334155 !important;
+    background: #0f172a !important;
+  }
+
+  .el-input__inner::placeholder,
+  .el-textarea__inner::placeholder {
+    color: #64748b !important;
+  }
+
+  .el-button--default,
+  .el-button.is-plain {
+    color: var(--mono-ink) !important;
+    border-color: #334155 !important;
+    background: #111827 !important;
+
+    &:hover,
+    &:focus {
+      color: var(--mono-primary) !important;
+      border-color: var(--mono-primary) !important;
+      background: rgba(53, 198, 183, .1) !important;
+    }
+  }
+
+  .el-table,
+  .el-table__expanded-cell,
+  .el-table tr,
+  .el-table td,
+  .el-table__fixed,
+  .el-table__fixed-right {
+    color: var(--mono-ink) !important;
+    border-color: var(--mono-line-soft) !important;
+    background: var(--mono-surface) !important;
+  }
+
+  .el-table__row:hover > td {
+    background: #1f2d3d !important;
+  }
+
+  .el-table::before,
+  .el-table::after,
+  .el-table--group::after,
+  .el-table--border::after,
+  .el-table--border::before {
+    background-color: var(--mono-line) !important;
+  }
+
+  .el-form-item__label,
+  .el-checkbox__label,
+  .el-radio__label,
+  .el-dialog__title,
+  .el-drawer__header,
+  .el-message-box__title,
+  .drawer-title,
+  .setting-drawer-title,
+  .hero-main h1,
+  .page-hero h2,
+  .page-head h2,
+  .dashboard-hero h2,
+  .panel-head h2,
+  .table-head h3,
+  .card-title,
+  .scene-title,
+  .cover-title {
+    color: var(--mono-ink) !important;
+  }
+
+  .hero-main p,
+  .page-hero p,
+  .page-head p,
+  .table-head p,
+  .panel-head p,
+  .scene-desc,
+  .card-desc,
+  .footer-note,
+  .metric-label,
+  .drawer-item,
+  .el-table .cell {
+    color: var(--mono-gray) !important;
+  }
+
+  .el-select-dropdown__item,
+  .el-dropdown-menu__item {
+    color: var(--mono-ink) !important;
+  }
+
+  .el-select-dropdown__item.hover,
+  .el-select-dropdown__item:hover,
+  .el-dropdown-menu__item:hover,
+  .navbar .right-menu-item.hover-effect:hover {
+    color: var(--mono-primary) !important;
+    background: rgba(53, 198, 183, .1) !important;
+  }
+
+  .el-tag {
+    color: var(--mono-gray) !important;
+    border-color: var(--mono-line) !important;
+    background: #111827 !important;
+  }
+
+  .el-pagination button,
+  .el-pagination span:not([class*=suffix]),
+  .el-pager li {
+    color: var(--mono-gray) !important;
+    background: #111827 !important;
+  }
+
+  .el-pagination.is-background .el-pager li:not(.disabled).active {
+    color: #062320 !important;
+    background: var(--mono-primary) !important;
+  }
+
+  .mining-nav {
+    color: var(--mono-ink) !important;
+    border-color: var(--mono-line) !important;
+    background: rgba(23, 32, 51, .92) !important;
+  }
+
+  .mining-nav .nav-links button:hover,
+  .mining-nav .nav-links button.active {
+    color: #062320 !important;
+    background: var(--mono-primary) !important;
   }
 }

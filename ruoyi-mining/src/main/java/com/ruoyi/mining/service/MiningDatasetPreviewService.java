@@ -77,6 +77,7 @@ public class MiningDatasetPreviewService
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
+        markFileAvailability(fileTree);
         result.put("versionId", version.getId());
         result.put("versionNo", version.getVersionNo());
         result.put("fileCount", version.getFileCount());
@@ -104,6 +105,10 @@ public class MiningDatasetPreviewService
         result.put("fileSize", node.getFileSize());
 
         String ext = node.getFileExt() == null ? "" : node.getFileExt().toLowerCase();
+        if (!isFileAvailable(node))
+        {
+            throw new ServiceException("文件已丢失，可尝试重建预览");
+        }
         try (InputStream input = ossService.download(node.getObjectKey()))
         {
             if (isImageExt(ext))
@@ -182,6 +187,35 @@ public class MiningDatasetPreviewService
                         (a, b) -> a, LinkedHashMap::new));
     }
 
+    private void markFileAvailability(List<MiningDatasetVersionFileTree> tree)
+    {
+        if (tree == null) return;
+        for (MiningDatasetVersionFileTree node : tree)
+        {
+            if (!"FILE".equals(node.getEntryType()))
+            {
+                continue;
+            }
+            node.setAvailable(isFileAvailable(node));
+        }
+    }
+
+    private boolean isFileAvailable(MiningDatasetVersionFileTree node)
+    {
+        if (node == null || node.getObjectKey() == null || node.getObjectKey().trim().isEmpty())
+        {
+            return false;
+        }
+        try
+        {
+            return ossService.exists(node.getObjectKey());
+        }
+        catch (Exception e)
+        {
+            return false;
+        }
+    }
+
     private Map<String, Object> buildSamples(List<MiningDatasetVersionFileTree> tree)
     {
         Map<String, Object> samples = new LinkedHashMap<>();
@@ -225,6 +259,12 @@ public class MiningDatasetPreviewService
         sample.put("path", node.getEntryPath());
         sample.put("fileTreeId", node.getId());
         sample.put("fileSize", node.getFileSize());
+        sample.put("available", node.getAvailable());
+        if (Boolean.FALSE.equals(node.getAvailable()))
+        {
+            sample.put("preview", "(文件已丢失，可尝试重建预览)");
+            return sample;
+        }
         if ("TEXT".equals(type))
         {
             try (InputStream is = ossService.download(node.getObjectKey()))

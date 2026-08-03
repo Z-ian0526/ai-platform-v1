@@ -11,4 +11,5 @@ public interface IMiningModelDeployService
     public int create(MiningModelDeploy deploy);
     public int update(MiningModelDeploy deploy);
     public void stopForDelete(Long modelId);
+    public void removeForDelete(Long modelId);
 }

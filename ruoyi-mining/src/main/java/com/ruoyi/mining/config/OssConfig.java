@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import com.ruoyi.mining.service.IOssService;
-import com.ruoyi.mining.service.impl.LocalOssService;
 import com.ruoyi.mining.service.impl.MinioOssService;
 
 @Configuration
@@ -18,15 +17,11 @@ public class OssConfig
 
     @Bean
     @ConditionalOnMissingBean(IOssService.class)
-    public IOssService ossService(StorageProperties properties)
+    public IOssService ossService(StorageProperties properties, MinioStartupVerifier minioStartupVerifier)
     {
-        if (properties.isMinioAvailable())
-        {
-            log.info("Initializing MinIO OSS service (endpoint: {}, bucket: {})",
-                    properties.getEndpoint(), properties.getBucket());
-            return new MinioOssService(properties);
-        }
-        log.info("MinIO not configured. Using local filesystem storage.");
-        return new LocalOssService(properties);
+        minioStartupVerifier.verifyAndStartIfNecessary(properties);
+        log.info("Initializing MinIO OSS service (endpoint: {}, bucket: {})",
+                properties.getEndpoint(), properties.getBucket());
+        return new MinioOssService(properties);
     }
 }

@@ -66,7 +66,7 @@ export const MODEL_TASK_PRESETS = {
           items: {
             type: 'object',
             properties: {
-              bbox: { type: 'array', title: '检测框' },
+              bbox: { type: 'array', title: '检测框', items: { type: 'number' } },
               label: { type: 'string', title: '类别' },
               score: { type: 'number', title: '置信度' },
               class_id: { type: 'integer', title: '类别 ID' }

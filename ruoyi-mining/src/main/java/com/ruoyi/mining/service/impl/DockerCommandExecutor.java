@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -19,15 +20,24 @@ public class DockerCommandExecutor
 
     public CommandResult execute(int timeoutSeconds, String... command)
     {
+        return execute(timeoutSeconds, null, command);
+    }
+
+    public CommandResult execute(int timeoutSeconds, Consumer<String> lineConsumer, String... command)
+    {
         CommandResult result = new CommandResult();
         result.setCommand(String.join(" ", command));
+        Process process = null;
         try
         {
             ProcessBuilder builder = new ProcessBuilder(command);
             builder.environment().put("DOCKER_CONFIG", dockerConfigPath().toString());
-            Process process = builder.start();
-            CompletableFuture<String> stdoutFuture = CompletableFuture.supplyAsync(() -> readQuietly(process.getInputStream()));
-            CompletableFuture<String> stderrFuture = CompletableFuture.supplyAsync(() -> readQuietly(process.getErrorStream()));
+            process = builder.start();
+            Process runningProcess = process;
+            CompletableFuture<String> stdoutFuture = CompletableFuture.supplyAsync(
+                    () -> readQuietly(runningProcess.getInputStream(), lineConsumer));
+            CompletableFuture<String> stderrFuture = CompletableFuture.supplyAsync(
+                    () -> readQuietly(runningProcess.getErrorStream(), lineConsumer));
             boolean exited = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!exited)
             {
@@ -44,13 +54,21 @@ public class DockerCommandExecutor
         }
         catch (Exception e)
         {
+            if (e instanceof InterruptedException)
+            {
+                Thread.currentThread().interrupt();
+            }
+            if (process != null && process.isAlive())
+            {
+                process.destroyForcibly();
+            }
             result.setExitCode(-1);
-            result.setStderr(e.getMessage());
+            result.setStderr(e instanceof InterruptedException ? "Command interrupted" : e.getMessage());
         }
         return result;
     }
 
-    private Path dockerConfigPath() throws java.io.IOException
+    public Path dockerConfigPath() throws java.io.IOException
     {
         String configured = dockerConfigDir;
         if (configured == null || configured.trim().isEmpty())
@@ -62,7 +80,7 @@ public class DockerCommandExecutor
         return path;
     }
 
-    private String read(java.io.InputStream stream) throws java.io.IOException
+    private String read(java.io.InputStream stream, Consumer<String> lineConsumer) throws java.io.IOException
     {
         StringBuilder text = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8)))
@@ -71,6 +89,10 @@ public class DockerCommandExecutor
             while ((line = reader.readLine()) != null)
             {
                 text.append(line).append('\n');
+                if (lineConsumer != null && !line.isBlank())
+                {
+                    lineConsumer.accept(line);
+                }
             }
         }
         return text.toString();
@@ -78,9 +100,14 @@ public class DockerCommandExecutor
 
     private String readQuietly(java.io.InputStream stream)
     {
+        return readQuietly(stream, null);
+    }
+
+    private String readQuietly(java.io.InputStream stream, Consumer<String> lineConsumer)
+    {
         try
         {
-            return read(stream);
+            return read(stream, lineConsumer);
         }
         catch (Exception e)
         {

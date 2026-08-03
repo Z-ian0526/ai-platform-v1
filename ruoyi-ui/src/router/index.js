@@ -1,4 +1,4 @@
-import Vue from 'vue'
+﻿import Vue from 'vue'
 import Router from 'vue-router'
 
 Vue.use(Router)
@@ -95,6 +95,19 @@ export const constantRoutes = [
     ]
   },
   {
+    path: '/resource/category-standard',
+    component: Layout,
+    hidden: true,
+    permissions: ['resource:categoryStandard:list'],
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/resource/category-standard/index'),
+        name: 'ResourceCategoryStandard',
+        meta: { title: '资源分类标准管理' }
+      }
+    ]
+  },  {
     path: '/mining',
     component: Layout,
     hidden: true,
@@ -125,10 +138,22 @@ export const constantRoutes = [
         meta: { title: '推理模型管理' }
       },
       {
+        path: 'training-algorithm',
+        component: () => import('@/views/mining/training-algorithm/index'),
+        name: 'MiningTrainingAlgorithm',
+        meta: { title: '训练算法管理' }
+      },
+      {
         path: 'agent',
         component: () => import('@/views/mining/agent/index'),
         name: 'MiningAgent',
         meta: { title: '智能体集群' }
+      },
+      {
+        path: 'system',
+        component: () => import('@/views/mining/system/index'),
+        name: 'MiningSystem',
+        meta: { title: '系统管理' }
       },
       {
         path: 'scenario/dashboard',
@@ -257,3 +282,4 @@ export default new Router({
   scrollBehavior: () => ({ y: 0 }),
   routes: constantRoutes
 })
+

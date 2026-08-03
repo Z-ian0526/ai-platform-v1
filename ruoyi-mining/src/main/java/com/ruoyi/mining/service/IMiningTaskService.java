@@ -22,4 +22,8 @@ public interface IMiningTaskService
     public void processSuccess(Long id, String result);
 
     public void processFailure(Long id, String reason);
+
+    public boolean markRunning(Long id, String workerId);
+
+    public void processTimeout(Long id, String reason);
 }

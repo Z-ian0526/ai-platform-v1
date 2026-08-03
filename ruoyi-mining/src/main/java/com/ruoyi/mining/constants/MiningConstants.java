@@ -15,10 +15,12 @@ public class MiningConstants
     public static final String TASK_MODEL_REDEPLOY = "MODEL_REDEPLOY";
     public static final String TASK_MODEL_REALTIME_INFER = "MODEL_REALTIME_INFER";
     public static final String TASK_MODEL_BATCH_INFER = "MODEL_BATCH_INFER";
-
+    public static final String TASK_TRAINING_JOB_RUN = "TRAINING_JOB_RUN";
     // Model upload/deploy modes
     public static final String SOURCE_TYPE_ARCHIVE = "ARCHIVE";
     public static final String SOURCE_TYPE_IMAGE_REF = "IMAGE_REF";
+    public static final String SOURCE_TYPE_MODEL_PACKAGE = "MODEL_PACKAGE";
+    public static final String SOURCE_TYPE_ALGORITHM_ARTIFACT = "ALGORITHM_ARTIFACT";
     public static final String DEPLOY_MODE_AUTO = "auto";
     public static final String DEPLOY_MODE_IMAGE = "image";
 
@@ -30,6 +32,7 @@ public class MiningConstants
     public static final String STATUS_FAILED = "FAILED";
     public static final String STATUS_TIMEOUT = "TIMEOUT";
     public static final String STATUS_CANCELLED = "CANCELLED";
+    public static final String STATUS_RETRYING = "RETRYING";
 
     // Redis Stream config
     public static final String STREAM_KEY = "mining:task:stream";
@@ -37,7 +40,12 @@ public class MiningConstants
     public static final String STREAM_CONSUMER_PREFIX = "worker-";
 
     // Entity status
-   public static final String DATASET_STATUS_PENDING_PARSE = "PENDING_PARSE";
+    public static final String DATASET_STATUS_PENDING_PARSE = "PENDING_PARSE";
+    public static final String DATASET_STATUS_AVAILABLE = "AVAILABLE";
+    public static final String DATASET_STATUS_PARSE_FAILED = "PARSE_FAILED";
+    public static final String VERSION_STATUS_PENDING = "PENDING";
+    public static final String VERSION_STATUS_AVAILABLE = "AVAILABLE";
+    public static final String VERSION_STATUS_PARSE_FAILED = "PARSE_FAILED";
     public static final String FILE_PARSE_SUCCESS = "PARSE_SUCCESS";
     public static final String FILE_PARSE_FAILED = "PARSE_FAILED";
     public static final String MODEL_STATUS_PENDING_PARSE = "PENDING_PARSE";
@@ -54,5 +62,15 @@ public class MiningConstants
     // Image status
     public static final String IMAGE_STATUS_IMAGE_READY = "IMAGE_READY";
 
+    // Training algorithm image status
+    public static final String TRAINING_IMAGE_PENDING = "PENDING";
+    public static final String TRAINING_IMAGE_BUILDING = "BUILDING";
+    public static final String TRAINING_IMAGE_READY = "READY";
+    public static final String TRAINING_IMAGE_FAILED = "FAILED";
+
     private MiningConstants() {}
 }
+
+
+
+

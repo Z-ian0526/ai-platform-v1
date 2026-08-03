@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.mining.config.StorageProperties;
 import com.ruoyi.mining.domain.MiningDatasetVersion;
 import com.ruoyi.mining.domain.MiningDatasetVersionFileTree;
 import com.ruoyi.mining.domain.MiningFileRecord;
@@ -40,6 +41,9 @@ public class DatasetArchiveServiceImpl implements IDatasetArchiveService
 
     @Autowired
     private IOssService ossService;
+
+    @Autowired
+    private StorageProperties storageProperties;
 
     @Autowired
     private IMiningFileRecordService fileRecordService;
@@ -60,18 +64,50 @@ public class DatasetArchiveServiceImpl implements IDatasetArchiveService
     {
         String originalName = zipFile.getOriginalFilename();
         byte[] zipBytes = zipFile.getBytes();
+        long fileSize = zipFile.getSize();
 
+        // 上传原始 ZIP 到 OSS 作为归档文件（只上传一次）
         String archiveObjectKey = "datasets/" + versionId + "/archive/" + UUID.randomUUID()
                 + "_" + (originalName != null ? originalName : "dataset.zip");
         ossService.upload(archiveObjectKey, new ByteArrayInputStream(zipBytes),
-                zipFile.getSize(), "application/zip");
+                fileSize, "application/zip");
 
-        MiningFileRecord archiveRecord = fileRecordService.uploadFile(
-                zipFile, "DATASET_VERSION_ARCHIVE", versionId, createBy);
-        archiveRecord.setObjectKey(archiveObjectKey);
-        fileRecordService.updateMiningFileRecord(archiveRecord);
+        // 手动创建 MiningFileRecord（避免 uploadFile 重复读取 MultipartFile 流）
+        MiningFileRecord archiveRecord = createArchiveFileRecord(
+                originalName, fileSize, archiveObjectKey, versionId, createBy);
 
         return processArchiveBytes(zipBytes, versionId, archiveRecord, createBy);
+    }
+
+    /**
+     * 创建归档文件的记录（直接用已有的 OSS key，不再重复上传）
+     */
+    private MiningFileRecord createArchiveFileRecord(String originalName, long fileSize,
+            String objectKey, Long versionId, String createBy)
+    {
+        String ext = "zip";
+        if (originalName != null)
+        {
+            int dot = originalName.lastIndexOf('.');
+            if (dot >= 0) ext = originalName.substring(dot + 1).toLowerCase();
+        }
+
+        MiningFileRecord record = new MiningFileRecord();
+        record.setBizType("DATASET_VERSION_ARCHIVE");
+        record.setBizId(versionId);
+        record.setOriginalName(originalName != null ? originalName : "dataset.zip");
+        record.setStorageType(storageProperties.isMinioAvailable() ? "MINIO" : "LOCAL");
+        record.setBucketName(storageProperties.getBucket());
+        record.setObjectKey(objectKey);
+        record.setFileSize(fileSize);
+        record.setFileExt(ext);
+        record.setMimeType("application/zip");
+        record.setChecksum("");
+        record.setUploadStatus("UPLOADED");
+        record.setFileType("ZIP");
+        record.setCreateBy(createBy);
+        fileRecordService.insertMiningFileRecord(record);
+        return record;
     }
 
     @Override
@@ -278,7 +314,44 @@ public class DatasetArchiveServiceImpl implements IDatasetArchiveService
     @Override
     public InputStream packVersion(Long versionId)
     {
-        throw new ServiceException("Realtime packaging is not available, please download the original ZIP");
+        // 从文件树中收集所有文件，在内存中打包成 ZIP
+        List<MiningDatasetVersionFileTree> tree = fileTreeMapper.selectByVersionId(versionId);
+        if (tree == null || tree.isEmpty())
+        {
+            throw new ServiceException("This version has no files to pack");
+        }
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(bos))
+        {
+            for (MiningDatasetVersionFileTree node : tree)
+            {
+                if (!"FILE".equals(node.getEntryType()) || node.getObjectKey() == null)
+                {
+                    continue;
+                }
+                try (InputStream fileInput = ossService.download(node.getObjectKey()))
+                {
+                    java.util.zip.ZipEntry entry = new java.util.zip.ZipEntry(
+                            node.getEntryPath() != null ? node.getEntryPath() : node.getEntryName());
+                    zos.putNextEntry(entry);
+                    org.apache.commons.io.IOUtils.copy(fileInput, zos);
+                    zos.closeEntry();
+                }
+                catch (Exception e)
+                {
+                    log.warn("Failed to pack file {} ({}): {}",
+                            node.getEntryPath(), node.getObjectKey(), e.getMessage());
+                }
+            }
+            zos.finish();
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("Failed to pack version: " + e.getMessage());
+        }
+
+        return new ByteArrayInputStream(bos.toByteArray());
     }
 
     private boolean containsAny(String input, String... keywords)

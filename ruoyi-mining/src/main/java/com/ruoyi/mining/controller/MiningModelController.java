@@ -83,6 +83,7 @@ public class MiningModelController extends BaseController
             @RequestParam(required = false) String description,
             @RequestParam Long datasetSceneId,
             @RequestParam(required = false) String modelType,
+            @RequestParam(required = false) String taskScene,
             @RequestParam(defaultValue = "1.0.0") String versionNo,
             @RequestParam(defaultValue = "8000") Integer containerPort,
             @RequestParam(defaultValue = "1") Double cpuLimit,
@@ -97,11 +98,13 @@ public class MiningModelController extends BaseController
             @RequestParam(required = false) String outputSchema,
             @RequestParam(defaultValue = "IMAGE_REF") String sourceType,
             @RequestParam(required = false) String imageRef,
-            @RequestParam(value = "file", required = false) MultipartFile file)
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(required = false) Long algorithmId,
+            @RequestParam(required = false) Long trainingJobId)
     {
-        return success(miningModelService.uploadModel(modelName, description, datasetSceneId, modelType, versionNo,
+        return success(miningModelService.uploadModel(modelName, description, datasetSceneId, modelType, taskScene, versionNo,
                 containerPort, cpuLimit, memoryLimit, gpuCount, gpuDeviceIds, healthCheckPath, predictPath, predictMethod,
-                predictHeaders, inputSchema, outputSchema, sourceType, imageRef, file, getUsername()));
+                predictHeaders, inputSchema, outputSchema, sourceType, imageRef, file, algorithmId, trainingJobId, getUsername()));
     }
 
     /** Edit model */
@@ -159,6 +162,14 @@ public class MiningModelController extends BaseController
         return success(images);
     }
 
+    /** List container files readonly */
+    @PreAuthorize("@ss.hasPermi('mining:model:query')")
+    @GetMapping("/{id}/container/files")
+    public AjaxResult listContainerFiles(@PathVariable Long id,
+            @RequestParam(value = "path", required = false, defaultValue = "/") String path)
+    {
+        return success(miningModelService.listContainerFiles(id, path));
+    }
     /** Get/update API config */
     @PreAuthorize("@ss.hasPermi('mining:model:query')")
     @GetMapping("/{id}/api-config")
@@ -282,3 +293,5 @@ public class MiningModelController extends BaseController
     }
 
 }
+
+

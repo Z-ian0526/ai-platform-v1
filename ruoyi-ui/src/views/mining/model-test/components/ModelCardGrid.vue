@@ -1,54 +1,41 @@
 <template>
   <section class="model-gallery">
-    <div class="gallery-toolbar">
-      <div>
-        <h3>选择模型</h3>
-        <p>卡片信息来自模型管理，运行中的模型可直接进入试验。</p>
-      </div>
-      <div class="filters">
-        <el-input
-          v-model="keyword"
-          size="small"
-          clearable
-          prefix-icon="el-icon-search"
-          placeholder="搜索模型名称"
-        />
-        <el-select v-model="modelType" size="small" clearable placeholder="全部类型">
-          <el-option v-for="type in modelTypes" :key="type" :label="type" :value="type" />
-        </el-select>
-      </div>
-    </div>
-
     <div v-loading="loading" class="card-grid">
       <article
-        v-for="(model, index) in filteredModels"
+        v-for="model in models"
         :key="model.id"
         class="model-card"
         :class="{ disabled: effectiveStatus(model) !== 'RUNNING' }"
         @click="$emit('select', model)"
       >
-        <span class="card-index">{{ padIndex(index + 1) }}</span>
-        <div class="model-icon" :class="typeClass(model.modelType)" v-html="modelIcon(model.modelType)" />
-        <h4>{{ model.modelName }}</h4>
-        <p class="description">{{ model.description || '暂无模型简介' }}</p>
-        <div class="tag-row">
-          <el-tag size="mini" effect="plain">{{ model.modelType || '通用模型' }}</el-tag>
-          <el-tag
-            size="mini"
-            :type="statusType(effectiveStatus(model))"
-          >
+        <div class="card-top">
+          <el-tag class="status-badge" size="mini" :type="statusType(effectiveStatus(model))">
             {{ statusText(effectiveStatus(model)) }}
           </el-tag>
+          <div class="model-mark" :class="typeClass(model.modelType)" v-html="modelIcon(model.modelType)" />
+          <div class="title-block">
+            <h4 :title="model.modelName">{{ model.modelName }}</h4>
+            <span>最新版本 {{ model.versionNo || 'v1.0.0' }}</span>
+          </div>
         </div>
-        <p v-if="statusReason(model)" class="fail-reason">{{ statusReason(model) }}</p>
-        <div class="card-meta">
+
+        <p class="description">{{ model.description || '暂无模型简介，建议在模型管理中补充用途、输入和输出说明。' }}</p>
+
+        <div class="tag-row">
+          <span>{{ specialtyName(model) }}</span>
+          <span>{{ taskSceneLabel(model.taskScene) }}</span>
+          <span>{{ categoryName(model.modelType) }}</span>
+        </div>
+
+        <div class="card-foot">
           <span><i class="el-icon-user" /> {{ model.owner || model.createBy || '平台模型' }}</span>
-          <span><i class="el-icon-collection-tag" /> {{ model.versionNo || 'v1.0.0' }}</span>
+          <span v-if="statusReason(model)" class="fail-reason">{{ statusReason(model) }}</span>
+          <span v-else>{{ effectiveStatus(model) === 'RUNNING' ? '点击进入试验' : '等待部署运行' }}</span>
         </div>
       </article>
 
       <el-empty
-        v-if="!loading && !filteredModels.length"
+        v-if="!loading && !models.length"
         description="没有符合条件的模型"
         class="empty-models"
       />
@@ -57,59 +44,50 @@
 </template>
 
 <script>
+import { MODEL_CATEGORY_OPTIONS, categoryName as standardCategoryName, taskSceneName } from '@/views/mining/common/classificationOptions'
+
 export default {
   name: 'ModelCardGrid',
   props: {
     models: { type: Array, default: () => [] },
-    loading: { type: Boolean, default: false }
-  },
-  data() {
-    return {
-      keyword: '',
-      modelType: ''
-    }
-  },
-  computed: {
-    modelTypes() {
-      return [...new Set(this.models.map(model => model.modelType).filter(Boolean))]
-    },
-    filteredModels() {
-      const keyword = this.keyword.trim().toLowerCase()
-      return this.models.filter(model => {
-        const matchesName = !keyword || (model.modelName || '').toLowerCase().includes(keyword)
-        const matchesType = !this.modelType || model.modelType === this.modelType
-        return matchesName && matchesType
-      })
-    }
+    loading: { type: Boolean, default: false },
+    categoryOptions: { type: Array, default: () => [] },
+    taskSceneOptions: { type: Array, default: () => [] }
   },
   methods: {
-    padIndex(index) {
-      return String(index).padStart(2, '0')
+    specialtyName(model) {
+      return model.datasetSceneName || '通用专业'
+    },
+    categoryName(type) {
+      return standardCategoryName(type, this.categoryOptions.length ? this.categoryOptions : MODEL_CATEGORY_OPTIONS)
+    },
+    taskSceneLabel(value) {
+      return taskSceneName(value, this.taskSceneOptions)
     },
     typeClass(type) {
       const value = (type || '').toLowerCase()
-      if (/image|vision|onnx|detect/.test(value)) return 'type-vision'
+      if (/image|vision|onnx|detect|segment/.test(value)) return 'type-vision'
       if (/classif|predict/.test(value)) return 'type-classify'
       if (/text|nlp|language/.test(value)) return 'type-text'
-      if (/time|forecast/.test(value)) return 'type-time'
+      if (/audio|speech|voice/.test(value)) return 'type-audio'
+      if (/time|forecast|regression/.test(value)) return 'type-time'
       return 'type-general'
     },
     modelIcon(type) {
       const value = (type || '').toLowerCase()
-      // 矿产地质主题 SVG 图标，16x16 viewBox，细线矿物感
-      if (/image|vision|onnx|detect/.test(value)) {
-        return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="3" cy="6" r="2"/><circle cx="8" cy="4" r="1.5"/><circle cx="10" cy="9" r="2"/><circle cx="5" cy="11" r="1.5"/><path d="M3 6l5-2 2 5-5 3L2 9z"/></svg>'
+      if (/image|vision|onnx|detect|segment/.test(value)) {
+        return '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l3-5 4 3 2-4 3 6"/><rect x="2" y="3" width="14" height="12" rx="2"/><circle cx="6" cy="7" r="1.3"/></svg>'
       }
       if (/classif|predict/.test(value)) {
-        return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 15V8l3.5-6 3.5 3 3.5-4L15 8v7"/><path d="M5 11l2.5-1.5L10 11"/></svg>'
+        return '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15V8l4-5 4 4 4-3v11"/><path d="M6 12h6"/></svg>'
       }
       if (/text|nlp|language/.test(value)) {
-        return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v8l-3 2V6L8 3 5 4.5V2L8 0z"/><path d="M2 10l1.5-2L5 10"/><line x1="3" y1="9" x2="4.5" y2="9"/></svg>'
+        return '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h10"/><path d="M4 8h8"/><path d="M4 12h6"/><path d="M3 2h12v14H3z"/></svg>'
       }
-      if (/time|forecast/.test(value)) {
-        return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14V8l5-7 5 7v6"/><line x1="1" y1="8" x2="15" y2="8"/></svg>'
+      if (/audio|speech|voice/.test(value)) {
+        return '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V7l3-2v8z"/><path d="M10 6c1 1.5 1 4.5 0 6"/><path d="M13 4c2 3 2 7 0 10"/></svg>'
       }
-      return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><polygon points="11,9 15,9 13,15 9,15"/></svg>'
+      return '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><path d="M9 9l6-3.5"/><path d="M9 9v7"/><path d="M9 9L3 5.5"/></svg>'
     },
     effectiveStatus(model) {
       const primaryStatuses = ['IMPORTING', 'IMPORT_FAILED', 'IMAGE_BUILDING', 'BUILDING', 'PUSHING', 'PUSHED', 'IMAGE_READY', 'BUILD_FAILED']
@@ -118,7 +96,7 @@ export default {
     },
     statusText(status) {
       const map = {
-        RUNNING: '运行中',
+        RUNNING: '可试验',
         IMAGE_BUILDING: '构建中',
         BUILDING: '构建中',
         PUSHING: '推送中',
@@ -127,12 +105,12 @@ export default {
         BUILD_FAILED: '构建失败',
         DEPLOY_FAILED: '部署失败'
       }
-      return map[status] || '未部署'
+      return map[status] || '未运行'
     },
     statusType(status) {
       if (status === 'RUNNING') return 'success'
       if (/FAILED/.test(status || '')) return 'danger'
-      if (status === 'IMAGE_BUILDING' || status === 'BUILDING' || status === 'PUSHING') return 'warning'
+      if (['IMAGE_BUILDING', 'BUILDING', 'PUSHING'].includes(status)) return 'warning'
       return 'info'
     },
     statusReason(model) {
@@ -147,140 +125,147 @@ export default {
 
 <style scoped>
 .model-gallery {
-  margin-top: 16px;
-  padding: 22px;
-  border: 1px solid #e7eaf3;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 10px 24px rgba(35,43,74,.05);
+  min-width: 0;
 }
-.gallery-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 20px;
-}
-.gallery-toolbar h3 { margin: 0; color: #1f2a44; font-size: 18px; }
-.gallery-toolbar p { margin: 6px 0 0; color: #7b8496; font-size: 12px; }
-.filters { display: flex; gap: 10px; width: 420px; }
-.filters .el-input { flex: 1; }
-.filters .el-select { width: 150px; }
 .card-grid {
-  min-height: 220px;
+  min-height: 260px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  align-items: start;
+  gap: 12px;
 }
 .model-card {
   position: relative;
   min-width: 0;
-  min-height: 250px;
-  padding: 26px 20px 18px;
+  padding: 14px 15px 12px;
   box-sizing: border-box;
   overflow: hidden;
-  border: 1px solid #e7e5f5;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #eeebff 0, #fff 46%);
-  box-shadow: 0 8px 20px rgba(64,55,120,.08);
+  border: 1px solid #e8ebf3;
+  border-radius: 8px;
+  background: #fff;
   cursor: pointer;
-  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
 }
 .model-card:hover {
-  transform: translateY(-4px);
-  border-color: #b8afff;
-  box-shadow: 0 14px 28px rgba(83,70,156,.15);
+  transform: translateY(-2px);
+  border-color: #b8deda;
+  box-shadow: 0 10px 22px rgba(75, 86, 130, .12);
 }
-.model-card.disabled { cursor: not-allowed; filter: grayscale(.2); opacity: .72; }
-.model-card.disabled:hover { transform: none; box-shadow: 0 8px 20px rgba(64,55,120,.08); }
-.card-index {
-  position: absolute;
-  top: 0;
-  left: 16px;
-  padding: 5px 6px 9px;
-  color: #6658d9;
+.model-card.disabled {
+  cursor: not-allowed;
   background: #fff;
-  clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
-  font-size: 12px;
-  font-weight: 700;
 }
-.model-icon {
-  width: 56px;
-  height: 56px;
+.model-card.disabled:hover {
+  transform: none;
+  box-shadow: none;
+}
+.card-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 56px 0;
+  text-align: center;
+}
+.status-badge {
+  position: absolute;
+  top: 14px;
+  right: 15px;
+}
+.model-mark {
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 15px;
-  border-radius: 14px;
+  border-radius: 8px;
   color: #fff;
-  box-shadow: 0 8px 16px rgba(60,70,60,.18);
+  background: #0f766e;
+  box-shadow: 0 6px 12px rgba(15, 118, 110, .16);
 }
-.model-icon :deep(svg) {
-  width: 28px;
-  height: 28px;
+.model-mark :deep(svg) {
+  width: 24px;
+  height: 24px;
 }
-.type-general { background: linear-gradient(135deg, #4a6b5d, #6b8f71); }
-.type-vision { background: linear-gradient(135deg, #567568, #7a9a7e); }
-.type-classify { background: linear-gradient(135deg, #8b7355, #a8916b); }
-.type-text { background: linear-gradient(135deg, #5c6e7a, #7a8e9b); }
-.type-time { background: linear-gradient(135deg, #7a5c4f, #9b7b6a); }
-.model-card h4 {
-  margin: 0 0 9px;
+.type-general,
+.type-vision,
+.type-classify,
+.type-text,
+.type-audio,
+.type-time { background: #0f766e; }
+.title-block {
+  width: 100%;
+  min-width: 0;
+}
+.title-block h4 {
+  margin: 0 0 4px;
   overflow: hidden;
-  color: #20283e;
+  color: #252a44;
   font-size: 16px;
-  text-align: center;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title-block span {
+  display: block;
+  overflow: hidden;
+  color: #667085;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .description {
   height: 42px;
-  margin: 0 0 13px;
+  margin: 10px 0 10px;
   overflow: hidden;
-  color: #737b8e;
-  font-size: 12px;
+  color: #667085;
+  font-size: 13px;
   line-height: 21px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.tag-row { display: flex; justify-content: center; gap: 6px; min-height: 24px; }
-.fail-reason {
-  display: -webkit-box;
-  min-height: 18px;
-  margin: 8px 0 0;
-  overflow: hidden;
-  color: #f56c6c;
-  font-size: 12px;
-  line-height: 18px;
-  text-align: center;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.card-meta {
+.tag-row {
   display: flex;
+  gap: 6px;
+  min-height: 24px;
+  overflow: hidden;
+}
+.tag-row span {
+  max-width: 34%;
+  padding: 3px 7px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #f8fafc;
+  color: #667085;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-foot {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 14px;
-  padding-top: 13px;
-  border-top: 1px solid #efedf7;
-  color: #9aa1b1;
-  font-size: 11px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid #eef0f6;
+  color: #667085;
+  font-size: 12px;
 }
-.card-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.empty-models { grid-column: 1 / -1; }
-@media (max-width: 1599px) {
-  .card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card-foot span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-@media (max-width: 1199px) {
-  .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fail-reason {
+  color: #f56c6c;
 }
-@media (max-width: 960px) {
-  .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.empty-models {
+  grid-column: 1 / -1;
 }
 @media (max-width: 768px) {
-  .gallery-toolbar { align-items: stretch; flex-direction: column; }
-  .filters { width: 100%; }
   .card-grid { grid-template-columns: 1fr; }
 }
 </style>

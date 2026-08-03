@@ -25,6 +25,7 @@ export default {
         { label: "首页", path: "/mining/home", icon: "el-icon-house" },
         { label: "数据集管理", path: "/mining/dataset", icon: "el-icon-folder-opened" },
         { label: "推理模型管理", path: "/mining/model", icon: "el-icon-cpu" },
+        { label: "训练算法管理", path: "/mining/training-algorithm", icon: "el-icon-s-operation" },
         { label: "模型试验场", path: "/mining/model-test", icon: "el-icon-video-play" },
         { label: "智能体集群", path: "/mining/agent", icon: "el-icon-s-grid" }
       ]

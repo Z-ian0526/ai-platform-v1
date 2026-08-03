@@ -19,6 +19,7 @@ import com.ruoyi.mining.constants.MiningConstants;
 import com.ruoyi.mining.domain.MiningModelDeploy;
 import com.ruoyi.mining.domain.MiningModelImage;
 import com.ruoyi.mining.mapper.MiningModelDeployMapper;
+import com.ruoyi.mining.service.IMiningModelService.DeploymentProgressListener;
 import com.ruoyi.mining.service.IMiningModelImageService;
 
 @Service
@@ -45,16 +46,23 @@ public class DockerModelDeployService
 
     public DeployResult deploy(Long modelId)
     {
+        return deploy(modelId, null);
+    }
+
+    public DeployResult deploy(Long modelId, DeploymentProgressListener listener)
+    {
         if (!dockerProperties.isEnabled())
         {
             throw new ServiceException("Docker deployment is disabled");
         }
 
         StringBuilder deployLog = new StringBuilder();
+        progress(listener, "CHECKING_DOCKER", "Checking Docker CLI availability");
         DockerCommandExecutor.CommandResult dockerInfo = runCommand("docker", "--version");
         appendCommandLog(deployLog, dockerInfo);
         ensureSuccess(dockerInfo, deployLog);
 
+        progress(listener, "CHECKING_DOCKER_DAEMON", "Checking Docker daemon availability");
         dockerInfo = runCommand("docker", "info");
         appendCommandLog(deployLog, dockerInfo);
         if (dockerInfo.getExitCode() != 0)
@@ -74,12 +82,31 @@ public class DockerModelDeployService
         String apiUrl = serviceUrl + predictPath;
         MiningModelDeploy deployOptions = deployMapper.selectByModelId(modelId);
 
+        progress(listener, "REMOVING_OLD_CONTAINER", "Removing old container if exists: " + containerName);
         DockerCommandExecutor.CommandResult remove = runCommand("docker", "rm", "-f", containerName);
         appendCommandLog(deployLog, remove);
 
+        progress(listener, "INSPECTING_IMAGE", "Inspecting local image: " + fullImage);
         DockerCommandExecutor.CommandResult localCheck = runCommand("docker", "image", "inspect", fullImage);
         if (localCheck.getExitCode() != 0)
         {
+            String legacyLocalImage = buildLegacyLocalFullImage(image);
+            if (legacyLocalImage != null)
+            {
+                DockerCommandExecutor.CommandResult legacyLocalCheck = runCommand("docker", "image", "inspect", legacyLocalImage);
+                appendCommandLog(deployLog, legacyLocalCheck);
+                if (legacyLocalCheck.getExitCode() == 0)
+                {
+                    deployLog.append("legacy local image ").append(legacyLocalImage)
+                            .append(" found locally, use it for deployment\n");
+                    fullImage = legacyLocalImage;
+                    localCheck = legacyLocalCheck;
+                }
+            }
+        }
+        if (localCheck.getExitCode() != 0)
+        {
+            progress(listener, "PULLING_IMAGE", "Pulling image: " + fullImage);
             DockerCommandExecutor.CommandResult pull = runCommand("docker", "pull", fullImage);
             appendCommandLog(deployLog, pull);
             ensurePullSuccess(pull, fullImage, deployLog);
@@ -89,6 +116,7 @@ public class DockerModelDeployService
             deployLog.append("image ").append(fullImage).append(" found locally, skip pull\n");
         }
 
+        progress(listener, "INSPECTING_IMAGE_PORT", "Inspecting image exposed port");
         Integer exposedPort = inspectExposedPort(fullImage, deployLog);
         if (shouldUseDetectedPort(image.getPort(), exposedPort))
         {
@@ -136,11 +164,14 @@ public class DockerModelDeployService
         runCommand.add(hostPort + ":" + servicePort);
         runCommand.add(fullImage);
 
+        progress(listener, "STARTING_CONTAINER", "Running container " + containerName
+                + " on host port " + hostPort + " -> container port " + servicePort);
         DockerCommandExecutor.CommandResult run = runCommand(runCommand.toArray(new String[0]));
         appendCommandLog(deployLog, run);
         ensureSuccess(run, deployLog);
 
-        String actualHealthPath = waitHealthy(serviceUrl, healthPath, containerName, servicePort, deployLog);
+        progress(listener, "WAITING_HEALTH", "Waiting health check: " + serviceUrl + healthPath);
+        String actualHealthPath = waitHealthy(serviceUrl, healthPath, containerName, servicePort, deployLog, listener);
         if (!actualHealthPath.equals(healthPath))
         {
             updateImageRuntimeHints(image.getId(), null, actualHealthPath, deployLog);
@@ -157,6 +188,14 @@ public class DockerModelDeployService
         result.setApiUrl(apiUrl);
         result.setDeployLog(deployLog.toString());
         return result;
+    }
+
+    private void progress(DeploymentProgressListener listener, String step, String message)
+    {
+        if (listener != null)
+        {
+            listener.onProgress(step, message);
+        }
     }
 
     public DockerCommandExecutor.CommandResult undeploy(Long modelId)
@@ -186,7 +225,7 @@ public class DockerModelDeployService
         appendCommandLog(log, command);
         ensureSuccess(command, log);
         int servicePort = image.getPort() != null ? image.getPort() : DEFAULT_SERVICE_PORT;
-        String actualHealthPath = waitHealthy(serviceUrl, healthPath, containerName(modelId), servicePort, log);
+        String actualHealthPath = waitHealthy(serviceUrl, healthPath, containerName(modelId), servicePort, log, null);
         if (!actualHealthPath.equals(healthPath))
         {
             updateImageRuntimeHints(image.getId(), null, actualHealthPath, log);
@@ -228,6 +267,20 @@ public class DockerModelDeployService
                 + image.getImageName() + ":" + image.getTag();
     }
 
+    private String buildLegacyLocalFullImage(MiningModelImage image)
+    {
+        if (!"local".equals(image.getRegistry()))
+        {
+            return null;
+        }
+        String project = trimSlash(image.getProject());
+        if (project.isEmpty() || "archive".equals(project))
+        {
+            return null;
+        }
+        return "local/" + project + "/" + image.getImageName() + ":" + image.getTag();
+    }
+
     private String commandLog(DockerCommandExecutor.CommandResult command)
     {
         return "$ " + command.getCommand() + "\nexitCode: " + command.getExitCode() + "\n"
@@ -238,6 +291,12 @@ public class DockerModelDeployService
     private String waitHealthy(String serviceUrl, String configuredHealthPath,
             String containerName, Integer servicePort, StringBuilder deployLog)
     {
+        return waitHealthy(serviceUrl, configuredHealthPath, containerName, servicePort, deployLog, null);
+    }
+
+    private String waitHealthy(String serviceUrl, String configuredHealthPath,
+            String containerName, Integer servicePort, StringBuilder deployLog, DeploymentProgressListener listener)
+    {
         List<String> healthPaths = healthCheckPaths(configuredHealthPath);
         long timeoutAt = System.currentTimeMillis()
                 + Duration.ofSeconds(dockerProperties.getDeployTimeoutSeconds()).toMillis();
@@ -245,6 +304,7 @@ public class DockerModelDeployService
         while (System.currentTimeMillis() < timeoutAt)
         {
             String state = inspectContainerState(containerName, deployLog);
+            progress(listener, "CHECKING_CONTAINER_STATE", "Container state: " + state);
             if (state.startsWith("exited|") || state.startsWith("dead|"))
             {
                 String diagnostics = containerDiagnostics(containerName, servicePort);
@@ -257,6 +317,7 @@ public class DockerModelDeployService
                 String healthUrl = serviceUrl + healthPath;
                 try
                 {
+                    progress(listener, "CHECKING_HEALTH", "GET " + healthUrl);
                     ResponseEntity<String> response = restTemplate.getForEntity(URI.create(healthUrl), String.class);
                     deployLog.append("health check GET ").append(healthUrl)
                             .append(" -> ").append(response.getStatusCode().value()).append('\n');
@@ -268,6 +329,8 @@ public class DockerModelDeployService
                 catch (Exception e)
                 {
                     lastError = e;
+                    progress(listener, "HEALTH_CHECK_WAITING", "Health check not ready: "
+                            + healthUrl + " -> " + e.getMessage());
                     deployLog.append("health check GET ").append(healthUrl)
                             .append(" failed: ").append(e.getMessage()).append('\n');
                 }

@@ -22,6 +22,7 @@ public class MiningTaskServiceImpl implements IMiningTaskService
 {
     private static final Logger log = LoggerFactory.getLogger(MiningTaskServiceImpl.class);
     private static final DateTimeFormatter TASK_NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final long RETRY_DELAY_BASE_MS = 30000L;
 
     @Autowired
     private MiningTaskMapper miningTaskMapper;
@@ -113,6 +114,11 @@ public class MiningTaskServiceImpl implements IMiningTaskService
     @Override
     public void processSuccess(Long id, String result)
     {
+        MiningTask current = miningTaskMapper.selectMiningTaskById(id);
+        if (current == null || isTerminal(current.getStatus()))
+        {
+            return;
+        }
         MiningTask update = new MiningTask();
         update.setId(id);
         update.setStatus(MiningConstants.STATUS_SUCCESS);
@@ -140,31 +146,54 @@ public class MiningTaskServiceImpl implements IMiningTaskService
         MiningTask update = new MiningTask();
         update.setId(id);
         update.setFailReason(reason);
-        update.setFinishedTime(new Date());
 
-        if (retryCount < maxRetry)
+        int nextRetryCount = retryCount + 1;
+        if (nextRetryCount < maxRetry)
         {
-            update.setStatus(MiningConstants.STATUS_PENDING);
-            update.setRetryCount(retryCount + 1);
+            update.setStatus(MiningConstants.STATUS_RETRYING);
+            update.setRetryCount(nextRetryCount);
+            update.setNextRetryTime(new Date(System.currentTimeMillis()
+                    + RETRY_DELAY_BASE_MS * Math.max(1, nextRetryCount)));
             miningTaskMapper.updateMiningTask(update);
             miningTaskLogService.log(id, "WARN",
-                    "Task failed, auto-retry: " + (retryCount + 1) + "/" + maxRetry + " - " + reason);
-            try
-            {
-                taskQueueService.enqueueTask(id);
-            }
-            catch (Exception e)
-            {
-                log.warn("Task {} auto-retry enqueue failed: {}", id, e.getMessage());
-            }
+                    "Task failed, scheduled retry: " + nextRetryCount + "/" + maxRetry + " - " + reason);
         }
         else
         {
             update.setStatus(MiningConstants.STATUS_FAILED);
+            update.setRetryCount(nextRetryCount);
+            update.setFinishedTime(new Date());
             miningTaskMapper.updateMiningTask(update);
             miningTaskLogService.log(id, "ERROR",
-                    "Task exhausted retries (" + maxRetry + "): " + reason);
+                    "Task exhausted retries (" + nextRetryCount + "/" + maxRetry + "): " + reason);
         }
+    }
+
+    @Override
+    public boolean markRunning(Long id, String workerId)
+    {
+        int rows = miningTaskMapper.markTaskRunning(id, workerId);
+        if (rows > 0)
+        {
+            miningTaskLogService.log(id, "INFO", "Task claimed by " + workerId);
+        }
+        return rows > 0;
+    }
+
+    @Override
+    public void processTimeout(Long id, String reason)
+    {
+        miningTaskMapper.markTaskTimeout(id);
+        miningTaskLogService.log(id, "ERROR", "Task timed out: " + reason);
+        processFailure(id, reason);
+    }
+
+    private boolean isTerminal(String status)
+    {
+        return MiningConstants.STATUS_SUCCESS.equals(status)
+                || MiningConstants.STATUS_FAILED.equals(status)
+                || MiningConstants.STATUS_CANCELLED.equals(status)
+                || MiningConstants.STATUS_TIMEOUT.equals(status);
     }
 
     private String generateTaskNo()

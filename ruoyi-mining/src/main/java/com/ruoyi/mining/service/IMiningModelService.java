@@ -16,10 +16,10 @@ public interface IMiningModelService
 
     public int updateMiningModel(MiningModel miningModel);
 
-    public MiningModel uploadModel(String modelName, String description, Long datasetSceneId, String modelType, String versionNo,
+    public MiningModel uploadModel(String modelName, String description, Long datasetSceneId, String modelType, String taskScene, String versionNo,
             Integer containerPort, Double cpuLimit, String memoryLimit, Integer gpuCount, String gpuDeviceIds,
             String healthCheckPath, String predictPath, String predictMethod, String predictHeaders, String inputSchema, String outputSchema,
-            String sourceType, String imageRef, MultipartFile file, String createBy);
+            String sourceType, String imageRef, MultipartFile file, Long algorithmId, Long trainingJobId, String createBy);
 
     public int deleteMiningModel(Long id);
 
@@ -30,6 +30,8 @@ public interface IMiningModelService
     public com.ruoyi.mining.domain.MiningTask createRedeployTask(Long id, String createBy);
 
     public Map<String, Object> deployNow(Long id, String createBy);
+
+    public Map<String, Object> deployNow(Long id, String createBy, DeploymentProgressListener listener);
 
     public Map<String, Object> redeployNow(Long id, String createBy);
 
@@ -46,4 +48,13 @@ public interface IMiningModelService
     public Long ensureCurrentVersionId(Long modelId, String username);
 
     public List<MiningModelImage> listImages(Long modelId);
+
+    public Map<String, Object> listContainerFiles(Long modelId, String path);
+
+    @FunctionalInterface
+    interface DeploymentProgressListener
+    {
+        void onProgress(String step, String message);
+    }
 }
+

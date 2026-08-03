@@ -19,6 +19,9 @@ public class MiningModelIoTemplateServiceImpl implements IMiningModelIoTemplateS
     @Autowired
     private MiningModelIoTemplateMapper mapper;
 
+    @Autowired
+    private ModelSchemaNormalizer modelSchemaNormalizer;
+
     @Override
     public MiningModelIoTemplate getTemplate(Long modelId)
     {
@@ -28,6 +31,8 @@ public class MiningModelIoTemplateServiceImpl implements IMiningModelIoTemplateS
     @Override
     public int saveOrUpdate(MiningModelIoTemplate template)
     {
+        template.setInputSchema(modelSchemaNormalizer.normalize(template.getInputSchema(), "输入"));
+        template.setOutputSchema(modelSchemaNormalizer.normalize(template.getOutputSchema(), "输出"));
         validateSchema(template.getInputSchema(), "输入");
         validateSchema(template.getOutputSchema(), "输出");
         MiningModelIoTemplate existing = mapper.selectTemplateByModelId(template.getModelId());
