@@ -17,7 +17,7 @@ ruoyi:
 # 开发环境配置
 server:
   # 服务器的HTTP端口，默认为8080
-  port: 8080
+  port: 8089
   servlet:
     # 应用的访问路径
     context-path: /
@@ -138,7 +138,7 @@ platform:
     endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
     bucket: ${MINIO_BUCKET:mining-platform}
     access-key: ${MINIO_ACCESS_KEY:minioadmin}
-    secret-key: ${MINIO_SECRET_KEY:minioadmin123}
+    secret-key: ${MINIO_SECRET_KEY:minioadmin}
     local-path: ${MINING_LOCAL_STORAGE_PATH:}
     minio-auto-start: ${MINIO_AUTO_START:true}
     minio-container-name: ${MINIO_CONTAINER_NAME:mining-minio}

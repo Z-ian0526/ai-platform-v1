@@ -4,7 +4,7 @@ spring:
         driverClassName: org.postgresql.Driver
         druid:
             master:
-                url: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DATABASE:ry-vue}?currentSchema=${PG_SCHEMA:public}&stringtype=unspecified
+                url: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DATABASE:kcaiplat}?currentSchema=${PG_SCHEMA:public}&stringtype=unspecified
                 username: ${PG_USERNAME:ry}
                 password: ${PG_PASSWORD:ruoyi123}
             slave:
