@@ -9,72 +9,19 @@
         <p>
           统一管理矿产数据集、模型包与场景应用，支撑 AI 找矿、采矿监测、页岩气预警等业务场景。
         </p>
-
-        <div class="hero-actions">
-          <el-button
-            type="primary"
-            icon="el-icon-video-play"
-            @click="navigateTo('/mining/model-test')"
-          >
-            进入模型试验场
-          </el-button>
-
-          <el-button
-            icon="el-icon-folder-opened"
-            @click="navigateTo('/mining/dataset')"
-          >
-            查看数据集
-          </el-button>
-
-          <el-button
-            @click="navigateTo('/mining/model')"
-          >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:middle;margin-right:4px"><rect x="1" y="3" width="14" height="9" rx="1.5"/><path d="M5 7l2 2 4-4"/></svg>
-            查看模型库
-          </el-button>
-        </div>
       </div>
 
       <div class="hero-side">
         <div class="hero-side-header">
           <div>
-            <div class="hero-side-title">平台资源概览</div>
+            <div class="hero-side-title">资源实时更新</div>
             <div class="hero-side-desc">
-              数据、模型统一接入，形成可追溯的监管资源底座。
+              展示上周一至周日资源累计变化，每周一自动刷新。
             </div>
           </div>
         </div>
 
-        <!-- 资源指标静态双行 -->
-        <div class="resource-rows">
-          <div class="resource-row">
-            <div class="resource-icon dataset">
-              <i class="el-icon-folder-opened"></i>
-            </div>
-            <div class="resource-info">
-              <div class="resource-value">{{ summary.datasetCount || 0 }}</div>
-              <div class="resource-label">数据集总数</div>
-            </div>
-          </div>
-
-          <div class="resource-divider"></div>
-
-          <div class="resource-row">
-            <div class="resource-icon model">
-              <span v-html="modelIconSvg"></span>
-            </div>
-            <div class="resource-info">
-              <div class="resource-value">{{ summary.modelCount || 0 }}</div>
-              <div class="resource-label">模型包总数</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 模型试验场快捷入口 -->
-        <div class="hero-side-cta" @click="navigateTo('/mining/model-test')">
-          <span class="cta-text">进入模型试验场</span>
-          <i class="el-icon-arrow-right cta-arrow"></i>
-        </div>
+        <div ref="resourceChart" class="resource-chart"></div>
       </div>
     </section>
 
@@ -119,26 +66,45 @@
 </template>
 
 <script>
+import * as echarts from 'echarts'
 import { getHomeSummary } from '@/api/mining/home'
 
 export default {
   name: 'MiningHome',
   data() {
     return {
+      chart: null,
+      refreshTimer: null,
       summary: {
         datasetCount: 0,
         modelCount: 0,
+        trainingAlgorithmCount: 0,
+        resourceTrend: {
+          dates: [],
+          datasetCounts: [],
+          modelCounts: [],
+          trainingAlgorithmCounts: []
+        },
         sceneCards: []
       }
     }
   },
-  computed: {
-    modelIconSvg() {
-      return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><polygon points="11,9 15,9 13,15 9,15"/></svg>'
-    }
-  },
-  created() {
+  mounted() {
+    this.initChart()
     this.loadSummary()
+    this.refreshTimer = setInterval(this.loadSummary, 10000)
+    window.addEventListener('resize', this.resizeChart)
+  },
+  beforeDestroy() {
+    if (this.refreshTimer) {
+      clearInterval(this.refreshTimer)
+      this.refreshTimer = null
+    }
+    window.removeEventListener('resize', this.resizeChart)
+    if (this.chart) {
+      this.chart.dispose()
+      this.chart = null
+    }
   },
   methods: {
     navigateTo(path) {
@@ -150,14 +116,168 @@ export default {
       this.$router.push(path)
     },
     loadSummary() {
-      getHomeSummary().then(res => {
+      return getHomeSummary().then(res => {
         const d = res.data || {}
         this.summary = {
           datasetCount: d.datasetCount || 0,
           modelCount: d.modelCount || 0,
+          trainingAlgorithmCount: d.trainingAlgorithmCount || 0,
+          resourceTrend: d.resourceTrend || {},
           sceneCards: d.sceneCards || []
         }
+        this.renderChart()
       })
+    },
+    initChart() {
+      if (!this.$refs.resourceChart) return
+      this.chart = echarts.init(this.$refs.resourceChart)
+      this.renderChart()
+    },
+    resizeChart() {
+      if (this.chart) {
+        this.chart.resize()
+      }
+    },
+    renderChart() {
+      if (!this.chart) return
+      const trend = this.summary.resourceTrend || {}
+      const dates = trend.dates || []
+      const datasetCounts = trend.datasetCounts || []
+      const modelCounts = trend.modelCounts || []
+      const trainingAlgorithmCounts = trend.trainingAlgorithmCounts || []
+      const maxValue = Math.max.apply(null, datasetCounts.concat(modelCounts, trainingAlgorithmCounts, [1]))
+      const barWidth = dates.length <= 2 ? 14 : 8
+      const barGapRatio = 0.45
+      const barStep = barWidth * (1 + barGapRatio)
+      const colors = {
+        dataset: '#2f80ed',
+        model: '#42b883',
+        algorithm: '#d08b2c'
+      }
+      const isDemoWeek = dates.length === 7 && dates[0] === '08-03' && dates[6] === '08-09'
+
+      this.chart.setOption({
+        color: [colors.dataset, colors.model, colors.algorithm],
+        legend: {
+          bottom: 0,
+          left: 'center',
+          itemWidth: 10,
+          itemHeight: 10,
+          selectedMode: false,
+          textStyle: { color: '#5f6b7a', fontSize: 11 },
+          data: ['高价值数据集管理', '模型管理', '训练算法管理'],
+          formatter(name) {
+            const map = {
+              高价值数据集管理: '数据集',
+              模型管理: '模型',
+              训练算法管理: '训练算法'
+            }
+            return map[name] || name
+          }
+        },
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter(params) {
+            const dataIndex = params && params.length ? params[0].dataIndex : 0
+            const dateIndex = dataIndex
+            const title = dates[dateIndex] || ''
+            const lines = [title + (isDemoWeek ? '（本周为演示数据）' : '')]
+            lines.push('<span style="display:inline-block;margin-right:4px;border-radius:50%;width:10px;height:10px;background-color:' + colors.dataset + ';"></span>高价值数据集管理：' + (datasetCounts[dateIndex] || 0))
+            lines.push('<span style="display:inline-block;margin-right:4px;border-radius:50%;width:10px;height:10px;background-color:' + colors.model + ';"></span>模型管理：' + (modelCounts[dateIndex] || 0))
+            lines.push('<span style="display:inline-block;margin-right:4px;border-radius:50%;width:10px;height:10px;background-color:' + colors.algorithm + ';"></span>训练算法管理：' + (trainingAlgorithmCounts[dateIndex] || 0))
+            return lines.join('<br/>')
+          }
+        },
+        grid: {
+          top: 18,
+          left: 32,
+          right: 12,
+          bottom: 54
+        },
+        xAxis: {
+          type: 'category',
+          data: dates,
+          axisTick: { show: false },
+          axisLine: { lineStyle: { color: '#d7dee9' } },
+          axisLabel: {
+            color: '#5f6b7a',
+            fontSize: 11,
+            interval: 0
+          }
+        },
+        yAxis: {
+          type: 'value',
+          minInterval: 1,
+          max: Math.max(Math.ceil(maxValue * 1.25), maxValue + 2),
+          splitLine: { lineStyle: { color: '#edf1f6' } },
+          axisLabel: { color: '#7b8496', fontSize: 11 }
+        },
+        series: [
+          this.buildResourceBarSeries('高价值数据集管理', datasetCounts, colors.dataset, barWidth, barGapRatio),
+          this.buildResourceBarSeries('模型管理', modelCounts, colors.model, barWidth, barGapRatio),
+          this.buildResourceBarSeries('训练算法管理', trainingAlgorithmCounts, colors.algorithm, barWidth, barGapRatio),
+          this.buildResourceLineSeries('高价值数据集管理', datasetCounts, colors.dataset, -barStep),
+          this.buildResourceLineSeries('模型管理', modelCounts, colors.model, 0),
+          this.buildResourceLineSeries('训练算法管理', trainingAlgorithmCounts, colors.algorithm, barStep)
+        ]
+      })
+    },
+    buildResourceBarSeries(name, data, color, barWidth, barGapRatio) {
+      return {
+        name,
+        type: 'bar',
+        data,
+        barWidth,
+        barGap: Math.round(barGapRatio * 100) + '%',
+        barCategoryGap: '32%',
+        itemStyle: {
+          borderRadius: [4, 4, 0, 0],
+          color,
+          opacity: 0.86
+        }
+      }
+    },
+    buildResourceLineSeries(name, data, color, offsetX) {
+      return {
+        name,
+        type: 'custom',
+        coordinateSystem: 'cartesian2d',
+        data: [0],
+        silent: true,
+        z: 8,
+        renderItem(params, api) {
+          void params
+          const points = data.map((value, index) => {
+            const coord = api.coord([index, value || 0])
+            return [coord[0] + offsetX, coord[1]]
+          })
+          return {
+            type: 'group',
+            children: [
+              {
+                type: 'polyline',
+                shape: { points },
+                style: {
+                  stroke: color,
+                  lineWidth: 1.8,
+                  fill: null,
+                  opacity: 0.95
+                }
+              },
+              ...points.map(point => ({
+                type: 'circle',
+                shape: { cx: point[0], cy: point[1], r: 3.2 },
+                style: {
+                  fill: color,
+                  stroke: '#fff',
+                  lineWidth: 1.2
+                }
+              }))
+            ]
+          }
+        }
+      }
     },
     openScene(card) {
       if (card.path) {
@@ -216,7 +336,7 @@ export default {
 
 .hero-section {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 430px;
   gap: 20px;
   padding: 28px;
   border: 1px solid #e6eaf2;
@@ -262,13 +382,6 @@ export default {
   line-height: 1.8;
 }
 
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 22px;
-}
-
 .hero-side {
   position: relative;
   display: flex;
@@ -297,10 +410,16 @@ export default {
 }
 
 .hero-side-header,
-.resource-rows,
-.hero-side-cta {
+.resource-chart {
   position: relative;
   z-index: 1;
+}
+
+.hero-side-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .hero-side-title {
@@ -316,110 +435,13 @@ export default {
   line-height: 1.7;
 }
 
-/* --- 资源指标静态双行 --- */
-.resource-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.resource-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(101, 84, 232, 0.08);
-  transition: background .2s ease, border-color .2s ease;
-}
-
-.resource-row:hover {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: rgba(101, 84, 232, .2);
-}
-
-.resource-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 22px;
-  flex-shrink: 0;
-  box-shadow: 0 6px 14px rgba(31, 42, 68, .12);
-}
-
-.resource-icon :deep(svg) {
-  width: 21px;
-  height: 21px;
-}
-
-.resource-icon.dataset {
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
-}
-
-.resource-icon.model {
-  background: linear-gradient(135deg, #8b5cf6, #a78bfa);
-}
-
-.resource-info {
-  min-width: 0;
-}
-
-.resource-value {
-  color: #1f2a44;
-  font-size: 32px;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.resource-label {
-  margin-top: 5px;
-  color: #667085;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.resource-divider {
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(101, 84, 232, .12), transparent);
-}
-
-/* --- 模型试验场 CTA --- */
-.hero-side-cta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
+.resource-chart {
+  width: 100%;
+  height: 280px;
+  min-height: 280px;
   border-radius: 10px;
-  background: linear-gradient(135deg, rgba(101, 84, 232, .08), rgba(101, 84, 232, .03));
-  border: 1px solid rgba(101, 84, 232, .12);
-  cursor: pointer;
-  transition: background .2s ease, border-color .2s ease;
-}
-
-.hero-side-cta:hover {
-  background: linear-gradient(135deg, rgba(101, 84, 232, .15), rgba(101, 84, 232, .07));
-  border-color: rgba(101, 84, 232, .28);
-}
-
-.hero-side-cta .cta-text {
-  font-size: 13px;
-  font-weight: 700;
-  color: #6554e8;
-}
-
-.hero-side-cta .cta-arrow {
-  color: #6554e8;
-  font-size: 14px;
-  transition: transform .2s ease;
-}
-
-.hero-side-cta:hover .cta-arrow {
-  transform: translateX(4px);
+  background: rgba(255, 255, 255, .68);
+  border: 1px solid rgba(47, 128, 237, .08);
 }
 
 .content-grid {
@@ -575,8 +597,9 @@ export default {
     padding: 20px;
   }
 
-  .resource-value {
-    font-size: 28px;
+  .resource-chart {
+    height: 220px;
+    min-height: 220px;
   }
 
   .scene-card {

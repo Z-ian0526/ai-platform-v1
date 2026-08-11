@@ -13,6 +13,7 @@ export function uploadAlgorithm(data) {
     url: '/mining/training/algorithm/upload',
     method: 'post',
     data,
+    hideErrorMessage: true,
     headers: { 'Content-Type': 'multipart/form-data' }
   })
 }

@@ -302,33 +302,6 @@ public class MiningDatasetController extends BaseController
         return success();
     }
 
-    /** Soft delete a version */
-    @PreAuthorize("@ss.hasPermi('mining:dataset:remove')")
-    @PutMapping("/{id}/versions/{versionId}/delete")
-    public AjaxResult deleteVersion(@PathVariable Long id, @PathVariable Long versionId)
-    {
-        miningDatasetVersionService.deleteVersion(id, versionId, getUsername());
-        return success();
-    }
-
-    /** Restore an archived version */
-    @PreAuthorize("@ss.hasPermi('mining:dataset:edit')")
-    @PutMapping("/{id}/versions/{versionId}/restore")
-    public AjaxResult restoreVersion(@PathVariable Long id, @PathVariable Long versionId)
-    {
-        miningDatasetVersionService.restoreVersion(id, versionId, getUsername());
-        return success();
-    }
-
-    /** Purge an archived version and its files */
-    @PreAuthorize("@ss.hasPermi('mining:dataset:remove')")
-    @DeleteMapping("/{id}/versions/{versionId}/purge")
-    public AjaxResult purgeVersion(@PathVariable Long id, @PathVariable Long versionId)
-    {
-        miningDatasetVersionService.purgeVersion(id, versionId, getUsername());
-        return success();
-    }
-
     /** Preview a version */
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
     @GetMapping("/{id}/versions/{versionId}/preview")

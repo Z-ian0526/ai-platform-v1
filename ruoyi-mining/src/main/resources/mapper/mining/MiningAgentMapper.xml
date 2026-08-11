@@ -15,6 +15,32 @@
         select count(*) from mining_model where status != 'DELETED'
     </select>
 
+    <!-- 统计训练算法数 -->
+    <select id="countTrainingAlgorithms" resultType="Long">
+        select count(*) from mining_training_algorithm where status != 'DELETED'
+    </select>
+
+    <!-- 统计指定时间前的数据集累计数 -->
+    <select id="countDatasetsBefore" resultType="Long">
+        select count(*) from mining_dataset
+        where status != 'DELETED'
+          and created_time &lt; #{endTime}
+    </select>
+
+    <!-- 统计指定时间前的模型累计数 -->
+    <select id="countModelsBefore" resultType="Long">
+        select count(*) from mining_model
+        where status != 'DELETED'
+          and created_time &lt; #{endTime}
+    </select>
+
+    <!-- 统计指定时间前的训练算法累计数 -->
+    <select id="countTrainingAlgorithmsBefore" resultType="Long">
+        select count(*) from mining_training_algorithm
+        where status != 'DELETED'
+          and created_time &lt; #{endTime}
+    </select>
+
     <!-- 查询各场景状态 -->
     <select id="selectSceneStatuses" resultType="java.util.Map">
         select

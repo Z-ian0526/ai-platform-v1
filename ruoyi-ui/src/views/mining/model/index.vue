@@ -13,15 +13,6 @@
 
       <div class="page-tools">
         <el-form :model="queryParams" inline size="small" class="query-form compact-query-form" @submit.native.prevent>
-          <el-form-item label="关键词">
-            <el-input
-              v-model="queryParams.modelName"
-              clearable
-              prefix-icon="el-icon-search"
-              placeholder="模型名称"
-              @keyup.enter.native="getList"
-            />
-          </el-form-item>
           <el-form-item label="专业">
             <el-select v-model="queryParams.datasetSceneId" clearable placeholder="全部专业" @change="getList">
               <el-option
@@ -51,6 +42,15 @@
                 :value="item.value"
               />
             </el-select>
+          </el-form-item>
+          <el-form-item label="名称">
+            <el-input
+              v-model="queryParams.modelName"
+              clearable
+              prefix-icon="el-icon-search"
+              placeholder="模型名称"
+              @keyup.enter.native="getList"
+            />
           </el-form-item>
           <el-form-item>
             <el-button type="primary" icon="el-icon-search" @click="getList">查询</el-button>

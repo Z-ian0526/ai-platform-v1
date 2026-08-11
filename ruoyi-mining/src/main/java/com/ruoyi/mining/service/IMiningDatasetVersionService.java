@@ -17,8 +17,5 @@ public interface IMiningDatasetVersionService
     public int updateStatus(Long versionId, String status);
     public MiningDatasetVersion selectVersion(Long versionId);
     public void setCurrentVersion(Long datasetId, Long versionId, String updateBy);
-    public void deleteVersion(Long datasetId, Long versionId, String updateBy);
-    public void restoreVersion(Long datasetId, Long versionId, String updateBy);
-    public void purgeVersion(Long datasetId, Long versionId, String updateBy);
     public void purgeVersionForDatasetPurge(Long datasetId, Long versionId, String updateBy);
 }
