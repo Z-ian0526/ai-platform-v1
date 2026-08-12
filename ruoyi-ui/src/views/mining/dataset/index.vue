@@ -3,9 +3,8 @@
     <section class="page-head">
       <div class="page-head-main">
         <div>
-          <div class="eyebrow">资源库</div>
           <h2>高质量数据集管理</h2>
-          <p>统一维护所属场景、数据类型、版本文件、解析状态和预览信息。</p>
+          <p>统一维护专业、场景、类别、版本文件、解析状态和预览信息。</p>
         </div>
         <el-button
           type="primary"
@@ -24,11 +23,42 @@
         </el-radio-group>
 
         <el-form :inline="true" size="small" class="query-form compact-query-form" @submit.native.prevent>
-          <el-form-item label="数据类型">
+          <el-form-item label="专业">
+            <el-select
+              v-model="queryParams.datasetSceneId"
+              clearable
+              placeholder="全部专业"
+              @change="getList"
+            >
+              <el-option
+                v-for="item in specialtyOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="场景">
+            <el-select
+              v-model="queryParams.taskScene"
+              clearable
+              placeholder="全部场景"
+              @change="getList"
+            >
+              <el-option
+                v-for="item in taskSceneOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="类别">
             <el-select
               v-model="queryParams.dataType"
               clearable
-              placeholder="全部"
+              placeholder="全部类别"
+              @change="getList"
             >
               <el-option
                 v-for="item in dataTypes"
@@ -38,7 +68,7 @@
               />
             </el-select>
           </el-form-item>
-          <el-form-item label="关键词">
+          <el-form-item label="名称">
             <el-input v-model="queryParams.datasetName" clearable placeholder="数据集名称" @keyup.enter.native="getList" />
           </el-form-item>
           <el-form-item>
@@ -46,7 +76,15 @@
             <el-button icon="el-icon-refresh" @click="resetQuery">重置</el-button>
           </el-form-item>
         </el-form>
+      </div>
+    </section>
 
+    <section class="table-card">
+      <div class="table-head">
+        <div>
+          <h3>数据集列表</h3>
+          <p>展开数据集可查看历史版本、上传新版本、预览或下载版本文件。</p>
+        </div>
         <el-button
           v-if="archiveView === 'archived' && datasetList.length"
           size="small"
@@ -59,15 +97,6 @@
         >
           全部删除
         </el-button>
-      </div>
-    </section>
-
-    <section class="table-card">
-      <div class="table-head">
-        <div>
-          <h3>数据集列表</h3>
-          <p>展开数据集可查看历史版本、上传新版本、预览或下载版本文件。</p>
-        </div>
       </div>
 
       <el-table
@@ -117,6 +146,7 @@
                 :data="scope.row.versions || []"
                 size="mini"
                 border
+                class="version-table"
                 empty-text="暂无版本记录"
               >
                 <el-table-column label="版本号" prop="versionNo" width="100">
@@ -138,7 +168,7 @@
                 <el-table-column label="上传人" prop="createdBy" width="100" />
                 <el-table-column label="上传时间" prop="createdTime" width="170" />
                 <el-table-column label="说明" prop="remark" min-width="140" show-overflow-tooltip />
-                <el-table-column label="操作" width="290" fixed="right">
+                <el-table-column label="操作" width="160">
                   <template slot-scope="versionScope">
                     <el-button
                       v-if="archiveView !== 'archived'"
@@ -160,16 +190,6 @@
                     >
                       设为当前
                     </el-button>
-                    <el-button
-                      v-if="versionScope.row.id !== scope.row.currentVersionId"
-                      type="text"
-                      icon="el-icon-delete"
-                      class="danger-text"
-                      v-hasPermi="['mining:dataset:remove']"
-                      @click="deleteVersion(scope.row, versionScope.row)"
-                    >
-                      {{ archiveView === 'archived' ? '删除' : '归档' }}
-                    </el-button>
                   </template>
                 </el-table-column>
               </el-table>
@@ -183,10 +203,13 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="所属场景" prop="datasetSceneName" width="150">
+        <el-table-column label="专业" prop="datasetSceneName" width="130">
           <template slot-scope="scope">{{ scope.row.datasetSceneName || '-' }}</template>
         </el-table-column>
-        <el-table-column label="数据类型" prop="dataType" width="120">
+        <el-table-column label="场景" prop="taskScene" width="130">
+          <template slot-scope="scope">{{ taskSceneName(scope.row.taskScene) }}</template>
+        </el-table-column>
+        <el-table-column label="类别" prop="dataType" width="120">
           <template slot-scope="scope">{{ dataTypeName(scope.row.dataType) }}</template>
         </el-table-column>
         <el-table-column label="当前版本" prop="currentVersionNo" width="110" />
@@ -247,43 +270,32 @@
       </el-table>
     </section>
 
-    <el-dialog title="上传数据集" :visible.sync="uploadDialogVisible" width="620px" append-to-body>
+    <el-dialog title="上传数据集" :visible.sync="uploadDialogVisible" width="620px" append-to-body :close-on-click-modal="false">
       <el-form ref="uploadForm" :model="uploadForm" :rules="uploadRules" label-width="110px" size="small">
         <el-form-item label="数据集名称" prop="datasetName">
           <el-input v-model="uploadForm.datasetName" placeholder="请输入数据集名称" />
         </el-form-item>
-        <el-form-item label="所属场景" prop="datasetSceneId">
+        <el-form-item label="专业" prop="datasetSceneId">
           <el-select
             v-model="uploadForm.datasetSceneId"
-            placeholder="请选择所属场景"
+            placeholder="请选择专业"
             style="width: 100%"
-            @change="handleSceneChange"
           >
             <el-option
-              v-for="item in scenes"
-              :key="item.id"
-              :label="item.sceneName"
-              :value="item.id"
-            >
-              <span>{{ item.sceneName }}</span>
-              <i
-                v-if="item.sceneCode !== 'GENERAL'"
-                v-hasPermi="['mining:datasetScene:remove']"
-                class="el-icon-delete scene-delete"
-                title="删除场景"
-                @click.stop="removeScene(item)"
-              />
-            </el-option>
-            <el-option
-              v-hasPermi="['mining:datasetScene:add']"
-              class="scene-add-option"
-              label="+ 新增场景"
-              value="__ADD__"
+              v-for="item in specialtyOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="数据类型" prop="dataType">
-          <el-select v-model="uploadForm.dataType" placeholder="请选择数据类型" style="width: 100%">
+        <el-form-item label="场景" prop="taskScene">
+          <el-select v-model="uploadForm.taskScene" placeholder="请选择场景" style="width: 100%">
+            <el-option v-for="item in taskSceneOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="类别" prop="dataType">
+          <el-select v-model="uploadForm.dataType" placeholder="请选择类别" style="width: 100%">
             <el-option v-for="item in dataTypes" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
           <div class="type-hint">选择文件后自动识别，可在提交前修改。</div>
@@ -294,16 +306,25 @@
         <el-form-item label="数据文件" prop="file">
           <el-upload
             ref="datasetUpload"
+            class="dataset-archive-uploader"
+            drag
             action="#"
             :auto-upload="false"
             :limit="1"
             :file-list="fileList"
             :on-change="handleFileChange"
+            :on-exceed="handleDatasetFileExceed"
             :on-remove="handleFileRemove"
-            accept=".zip,.tar,.gz,.tar.gz,.tgz,.bz2,.7z,.rar"
+            @drop.native="handleDatasetDrop"
+            accept=".zip"
           >
-            <el-button size="small" type="primary" plain>选择ZIP文件</el-button>
-            <div slot="tip" class="el-upload__tip">支持 .zip .tar .gz .7z .rar 格式的压缩数据集，系统会自动解压并识别文件结构。</div>
+            <i class="el-icon-upload"></i>
+            <div class="el-upload__text">
+              将数据集 ZIP 文件拖到这里，或<em>点击选择</em>
+            </div>
+            <div class="upload-drop-hint">
+              仅支持 .zip 格式压缩数据集，系统会自动解压并识别文件结构。
+            </div>
           </el-upload>
         </el-form-item>
       </el-form>
@@ -313,15 +334,7 @@
       </div>
     </el-dialog>
 
-    <el-dialog title="新增所属场景" :visible.sync="sceneDialogVisible" width="420px" append-to-body>
-      <el-input v-model.trim="sceneName" maxlength="128" show-word-limit placeholder="请输入场景名称" />
-      <div slot="footer">
-        <el-button size="small" @click="sceneDialogVisible = false">取消</el-button>
-        <el-button size="small" type="primary" :loading="sceneSaving" @click="saveScene">确定</el-button>
-      </div>
-    </el-dialog>
-
-    <el-dialog title="上传新版本" :visible.sync="versionDialogVisible" width="560px" append-to-body>
+    <el-dialog title="上传新版本" :visible.sync="versionDialogVisible" width="560px" append-to-body :close-on-click-modal="false">
       <el-form ref="versionForm" :model="versionForm" :rules="versionRules" label-width="90px" size="small">
         <el-form-item label="数据集">
           <el-input :value="activeDataset ? activeDataset.datasetName : ''" disabled />
@@ -335,14 +348,25 @@
         <el-form-item label="版本文件" prop="file">
           <el-upload
             ref="versionUpload"
+            class="dataset-archive-uploader"
+            drag
             action="#"
             :auto-upload="false"
             :limit="1"
             :file-list="versionFileList"
             :on-change="handleVersionFileChange"
+            :on-exceed="handleVersionFileExceed"
             :on-remove="handleVersionFileRemove"
+            @drop.native="handleVersionDrop"
+            accept=".zip"
           >
-            <el-button size="small" type="primary" plain>选择文件</el-button>
+            <i class="el-icon-upload"></i>
+            <div class="el-upload__text">
+              将数据集 ZIP 文件拖到这里，或<em>点击选择</em>
+            </div>
+            <div class="upload-drop-hint">
+              仅支持 .zip 格式压缩数据集，系统会自动解压并识别文件结构。
+            </div>
           </el-upload>
         </el-form-item>
       </el-form>
@@ -362,7 +386,6 @@ import {
   addDataset,
   changeDatasetStatus,
   deleteDataset,
-  deleteDatasetVersion,
   getNextDatasetVersionNo,
   listDataset,
   listDatasetVersions,
@@ -370,46 +393,43 @@ import {
   setCurrentDatasetVersion,
   uploadDatasetVersion
 } from '@/api/mining/dataset'
-import {
-  addDatasetScene,
-  deleteDatasetScene,
-  listDatasetScenes
-} from '@/api/mining/datasetScene'
 import { downloadMiningFile, uploadMiningFile } from '@/api/mining/file'
+import { listCategoryStandard } from '@/api/resource/categoryStandard'
 import { detectDatasetType } from '@/utils/datasetType'
+import {
+  CATEGORY_TYPE,
+  DATA_CATEGORY_OPTIONS,
+  TASK_SCENE_OPTIONS,
+  optionLabel,
+  toCategoryOptions,
+  toSpecialtyOptions
+} from '@/views/mining/common/classificationOptions'
 
 export default {
   name: 'MiningDataset',
   data() {
     return {
       loading: false,
-      queryParams: { dataType: undefined, datasetName: undefined },
+      queryParams: { datasetName: undefined, datasetSceneId: undefined, taskScene: undefined, dataType: undefined },
       archiveView: 'active',
       allDatasetList: [],
       expandedDatasetIds: [],
       bulkDeleting: false,
-      scenes: [],
-      dataTypes: [
-        { label: '图像', value: 'IMAGE' },
-        { label: '文本', value: 'TEXT' },
-        { label: '表格', value: 'TABLE' },
-        { label: '语音', value: 'AUDIO' },
-        { label: '其他', value: 'OTHER' }
-      ],
+      specialtyOptions: [],
+      taskSceneOptions: TASK_SCENE_OPTIONS.slice(),
+      dataTypes: DATA_CATEGORY_OPTIONS.slice(),
       uploadDialogVisible: false,
       uploading: false,
       fileList: [],
-      uploadForm: { datasetName: '', datasetSceneId: undefined, dataType: '', description: '', file: null },
+      uploadForm: { datasetName: '', datasetSceneId: undefined, taskScene: '', dataType: '', description: '', file: null },
       detectedDataType: '',
       uploadRules: {
         datasetName: [{ required: true, message: '请输入数据集名称', trigger: 'blur' }],
-        datasetSceneId: [{ required: true, message: '请选择所属场景', trigger: 'change' }],
-        dataType: [{ required: true, message: '请选择数据类型', trigger: 'change' }],
+        datasetSceneId: [{ required: true, message: '请选择专业', trigger: 'change' }],
+        taskScene: [{ required: true, message: '请选择场景', trigger: 'change' }],
+        dataType: [{ required: true, message: '请选择类别', trigger: 'change' }],
         file: [{ required: true, message: '请选择数据文件', trigger: 'change' }]
       },
-      sceneDialogVisible: false,
-      sceneName: '',
-      sceneSaving: false,
       versionDialogVisible: false,
       versionUploading: false,
       activeDataset: null,
@@ -431,10 +451,27 @@ export default {
     }
   },
   created() {
-    this.loadScenes()
+    this.loadCategoryStandards()
     this.getList()
   },
   methods: {
+    loadCategoryStandards() {
+      return Promise.all([
+        listCategoryStandard({ categoryType: CATEGORY_TYPE.SPECIALTY }),
+        listCategoryStandard({ categoryType: CATEGORY_TYPE.SCENE }),
+        listCategoryStandard({ categoryType: CATEGORY_TYPE.CATEGORY })
+      ]).then(([specialtyRes, sceneRes, categoryRes]) => {
+        this.specialtyOptions = toSpecialtyOptions(specialtyRes.data || [])
+        const scenes = toCategoryOptions(sceneRes.data || [])
+        const categories = toCategoryOptions(categoryRes.data || [])
+        this.taskSceneOptions = scenes.length ? scenes : TASK_SCENE_OPTIONS.slice()
+        this.dataTypes = categories.length ? categories : DATA_CATEGORY_OPTIONS.slice()
+      }).catch(() => {
+        this.specialtyOptions = []
+        this.taskSceneOptions = TASK_SCENE_OPTIONS.slice()
+        this.dataTypes = DATA_CATEGORY_OPTIONS.slice()
+      })
+    },
     getList() {
       this.loading = true
       const versionStateMap = new Map(this.allDatasetList.map(item => [
@@ -462,50 +499,20 @@ export default {
       this.queryParams.pageNum = 1
       this.getList()
     },
-    loadScenes() {
-      return listDatasetScenes().then(res => { this.scenes = res.data || [] })
-    },
-    handleSceneChange(value) {
-      if (value === '__ADD__') {
-        this.uploadForm.datasetSceneId = undefined
-        this.sceneName = ''
-        this.sceneDialogVisible = true
-      }
-    },
-    saveScene() {
-      if (!this.sceneName) {
-        this.$message.warning('请输入场景名称')
-        return
-      }
-      this.sceneSaving = true
-      addDatasetScene({ sceneName: this.sceneName }).then(res => {
-        this.sceneDialogVisible = false
-        return this.loadScenes().then(() => {
-          if (res.data) this.uploadForm.datasetSceneId = res.data.id
-        })
-      }).finally(() => { this.sceneSaving = false })
-    },
-    removeScene(item) {
-      this.$confirm("确认删除场景 " + item.sceneName + " 吗？", "提示", {
-        type: 'warning'
-      }).then(() => deleteDatasetScene(item.id))
-        .then(() => {
-          if (this.uploadForm.datasetSceneId === item.id) this.uploadForm.datasetSceneId = undefined
-          this.loadScenes()
-          this.$message.success('场景已删除')
-        }).catch(() => {})
-    },
     openUploadDialog() {
       this.uploadDialogVisible = true
-      this.$nextTick(this.resetUploadForm)
+      this.loadCategoryStandards().finally(() => {
+        this.$nextTick(this.resetUploadForm)
+      })
     },
     resetUploadForm() {
-      const general = this.scenes.find(item => item.sceneCode === 'GENERAL')
+      const firstSpecialty = this.specialtyOptions[0]
       this.fileList = []
       this.detectedDataType = ''
       this.uploadForm = {
         datasetName: '',
-        datasetSceneId: general ? general.id : undefined,
+        datasetSceneId: firstSpecialty ? firstSpecialty.value : undefined,
+        taskScene: '',
         dataType: '',
         description: '',
         file: null
@@ -514,15 +521,29 @@ export default {
       if (this.$refs.datasetUpload) this.$refs.datasetUpload.clearFiles()
     },
     handleFileChange(file, fileList) {
+      if (!this.isDatasetZipFile(file)) {
+        this.showDatasetZipWarning()
+        this.handleFileRemove()
+        return
+      }
       this.fileList = fileList.slice(-1)
       this.uploadForm.file = file.raw
       this.detectedDataType = detectDatasetType(file.raw)
-      this.uploadForm.dataType = this.detectedDataType
+      if (this.isValidDataType(this.detectedDataType)) {
+        this.uploadForm.dataType = this.detectedDataType
+      }
       if (this.$refs.uploadForm) this.$refs.uploadForm.clearValidate('file')
     },
     handleFileRemove() {
       this.fileList = []
       this.uploadForm.file = null
+      if (this.$refs.datasetUpload) this.$refs.datasetUpload.clearFiles()
+    },
+    handleDatasetDrop(event) {
+      this.handleDatasetArchiveDrop(event)
+    },
+    handleDatasetFileExceed(files) {
+      this.replaceWithLastZipFile(files, 'datasetUpload')
     },
     submitUpload() {
       this.$refs.uploadForm.validate(valid => {
@@ -536,8 +557,9 @@ export default {
           return addDataset({
             datasetName: this.uploadForm.datasetName,
             datasetSceneId: this.uploadForm.datasetSceneId,
+            taskScene: this.uploadForm.taskScene,
             dataType: this.uploadForm.dataType,
-            dataTypeSource: this.uploadForm.dataType === this.detectedDataType ? 'AUTO' : 'MANUAL',
+            dataTypeSource: this.uploadForm.dataType === this.detectedDataType && this.isValidDataType(this.detectedDataType) ? 'AUTO' : 'MANUAL',
             storageLocation: String(record.id || ''),
             owner: this.$store && this.$store.getters ? this.$store.getters.name : '',
             status: 'PENDING_PARSE',
@@ -553,6 +575,7 @@ export default {
     },
     handleExpand(row, expandedRows) {
       this.expandedDatasetIds = expandedRows.map(item => item.id)
+      this.refreshTableLayout()
       if (this.expandedDatasetIds.includes(row.id)) this.loadVersions(row)
     },
     isExpanded(row) {
@@ -561,16 +584,28 @@ export default {
     toggleVersionPanel(row) {
       if (this.isExpanded(row)) {
         this.expandedDatasetIds = this.expandedDatasetIds.filter(id => id !== row.id)
+        this.refreshTableLayout()
         return
       }
       this.expandedDatasetIds = [row.id]
+      this.refreshTableLayout()
       this.loadVersions(row)
     },
     loadVersions(row) {
       this.$set(row, 'versionLoading', true)
       return listDatasetVersions(row.id).then(res => {
         this.$set(row, 'versions', res.data || [])
-      }).finally(() => { this.$set(row, 'versionLoading', false) })
+      }).finally(() => {
+        this.$set(row, 'versionLoading', false)
+        this.refreshTableLayout()
+      })
+    },
+    refreshTableLayout() {
+      this.$nextTick(() => {
+        if (this.$refs.datasetTable && this.$refs.datasetTable.doLayout) {
+          this.$refs.datasetTable.doLayout()
+        }
+      })
     },
     openVersionDialog(row) {
       this.activeDataset = row
@@ -585,6 +620,11 @@ export default {
       })
     },
     handleVersionFileChange(file, fileList) {
+      if (!this.isDatasetZipFile(file)) {
+        this.showDatasetZipWarning()
+        this.handleVersionFileRemove()
+        return
+      }
       this.versionFileList = fileList.slice(-1)
       this.versionForm.file = file.raw
       if (this.$refs.versionForm) this.$refs.versionForm.clearValidate('file')
@@ -592,6 +632,61 @@ export default {
     handleVersionFileRemove() {
       this.versionFileList = []
       this.versionForm.file = null
+      if (this.$refs.versionUpload) this.$refs.versionUpload.clearFiles()
+    },
+    handleVersionDrop(event) {
+      this.handleDatasetArchiveDrop(event)
+    },
+    handleVersionFileExceed(files) {
+      this.replaceWithLastZipFile(files, 'versionUpload')
+    },
+    handleDatasetArchiveDrop(event) {
+      const files = Array.prototype.slice.call(
+        event && event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files : []
+      )
+      if (!files.length) return
+      const zipFile = this.pickLastZipFile(files)
+      if (!zipFile) {
+        this.showDatasetZipWarning()
+        return
+      }
+      if (files.length > 1 && files.some(file => !this.isDatasetZipFile(file))) {
+        this.showDatasetZipWarning(true)
+      }
+    },
+    replaceWithLastZipFile(files, uploadRef) {
+      const list = Array.prototype.slice.call(files || [])
+      const zipFile = this.pickLastZipFile(list)
+      if (!zipFile) {
+        this.showDatasetZipWarning()
+        return
+      }
+      if (list.length > 1 && list.some(file => !this.isDatasetZipFile(file))) {
+        this.showDatasetZipWarning(true)
+      }
+      const uploader = this.$refs[uploadRef]
+      if (!uploader) return
+      uploader.clearFiles()
+      uploader.handleStart(zipFile)
+    },
+    isDatasetZipFile(file) {
+      const name = (file && file.name ? file.name : '').toLowerCase()
+      return /\.zip$/.test(name)
+    },
+    pickLastZipFile(files) {
+      const list = Array.prototype.slice.call(files || [])
+      for (let index = list.length - 1; index >= 0; index--) {
+        if (this.isDatasetZipFile(list[index])) return list[index]
+      }
+      return null
+    },
+    showDatasetZipWarning(hasMixedFiles) {
+      const message = hasMixedFiles ? '已忽略非 .zip 文件，仅保留 ZIP 压缩包' : '仅支持 .zip 格式数据集压缩包'
+      const now = Date.now()
+      if (this.lastDatasetZipWarning === message && now - (this.lastDatasetZipWarningTime || 0) < 300) return
+      this.lastDatasetZipWarning = message
+      this.lastDatasetZipWarningTime = now
+      this.$message.warning(message)
     },
     submitVersion() {
       this.$refs.versionForm.validate(valid => {
@@ -619,16 +714,6 @@ export default {
         dataset.currentVersionNo = version.versionNo
         this.$message.success('当前版本已切换')
       })
-    },
-    deleteVersion(dataset, version) {
-      const action = this.archiveView === 'archived' ? '删除' : '归档'
-      this.$confirm("确认" + action + "版本 " + version.versionNo + " 吗？文件记录将保留。", "提示", {
-        type: 'warning'
-      }).then(() => deleteDatasetVersion(dataset.id, version.id))
-        .then(() => {
-          this.loadVersions(dataset)
-          this.$message.success('版本已' + action)
-        }).catch(() => {})
     },
     handleDeleteDataset(row) {
       this.$confirm("确认归档数据集 " + row.datasetName + " 吗？历史版本和文件不会删除。", "提示", {
@@ -679,7 +764,7 @@ export default {
       }).finally(() => { this.bulkDeleting = false }).catch(() => {})
     },
     resetQuery() {
-      this.queryParams = { dataType: undefined, datasetName: undefined }
+      this.queryParams = { datasetName: undefined, datasetSceneId: undefined, taskScene: undefined, dataType: undefined }
       this.getList()
     },
 
@@ -712,8 +797,13 @@ export default {
     },
 
     dataTypeName(type) {
-      const item = this.dataTypes.find(value => value.value === type)
-      return item ? item.label : (type || '-')
+      return optionLabel(this.dataTypes, type)
+    },
+    taskSceneName(type) {
+      return optionLabel(this.taskSceneOptions, type)
+    },
+    isValidDataType(type) {
+      return !!(type && this.dataTypes.some(item => item.value === type))
     },
     formatFileSize(size) {
       if (size === null || size === undefined) return '-'
@@ -770,18 +860,9 @@ export default {
   justify-content: space-between;
   gap: 18px;
 }
-.eyebrow {
-  display: inline-flex;
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: rgba(15, 118, 110, .1);
-  color: #0f766e;
-  font-size: 12px;
-  font-weight: 600;
-}
 .page-head h2,
 .table-head h3 {
-  margin: 12px 0 6px;
+  margin: 0 0 6px;
   color: #1f2a44;
   font-size: 22px;
   line-height: 1.35;
@@ -804,7 +885,13 @@ export default {
 .compact-query-form ::v-deep .el-select,
 .compact-query-form ::v-deep .el-input { width: 180px; }
 .table-card { margin-top: 16px; padding: 18px; }
-.table-head { margin-bottom: 14px; }
+.table-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
 .mining-table { width: 100%; }
 .hidden-expand-column ::v-deep .cell { padding: 0; }
 .mining-table ::v-deep .el-table__expand-column .cell { display: none; }
@@ -839,6 +926,17 @@ export default {
   border-left: 3px solid #0f766e;
   box-shadow: inset 0 1px 0 #edf1f5;
 }
+.version-table ::v-deep .cell {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.version-table ::v-deep .el-button--text {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.version-table ::v-deep .el-button + .el-button {
+  margin-left: 12px;
+}
 .version-toolbar {
   display: flex;
   align-items: center;
@@ -853,14 +951,66 @@ export default {
   gap: 10px;
 }
 .version-toolbar span { margin-left: 0; color: #667085; font-size: 12px; }
-.scene-delete { float: right; margin-top: 11px; color: #f56c6c; }
-.scene-add-option { color: #409eff; font-weight: 600; border-top: 1px solid #ebeef5; }
 .type-hint { margin-top: 5px; color: #909399; font-size: 12px; }
 .danger-text { color: var(--mono-danger); }
+.dataset-archive-uploader {
+  width: 100%;
+  max-width: 560px;
+}
+.dataset-archive-uploader ::v-deep .el-upload {
+  display: block;
+  width: 100%;
+}
+.dataset-archive-uploader ::v-deep .el-upload-dragger {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 152px;
+  border-color: #c9d5e7;
+  border-radius: 8px;
+  background: #f8fbff;
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.dataset-archive-uploader ::v-deep .el-upload-dragger:hover,
+.dataset-archive-uploader ::v-deep .el-upload-dragger:focus {
+  border-color: #0f766e;
+  background: #f2fbf9;
+  box-shadow: 0 8px 20px rgba(15, 118, 110, .08);
+}
+.dataset-archive-uploader ::v-deep .el-icon-upload {
+  margin: 0 0 8px;
+  color: #0f766e;
+  font-size: 38px;
+  line-height: 1;
+}
+.dataset-archive-uploader ::v-deep .el-upload__text {
+  color: #1f2a44;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.dataset-archive-uploader ::v-deep .el-upload__text em {
+  color: #0f766e;
+  font-style: normal;
+  font-weight: 700;
+}
+.upload-drop-hint {
+  margin-top: 8px;
+  padding: 0 16px;
+  color: #8a93a5;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+.dataset-archive-uploader ::v-deep .el-upload-list {
+  max-width: 560px;
+}
 @media (max-width: 760px) {
   .mining-page { padding: 16px; }
   .page-head-main,
   .page-tools,
+  .table-head,
   .version-toolbar { align-items: flex-start; flex-direction: column; }
   .dataset-name-cell { align-items: flex-start; flex-direction: column; gap: 6px; }
   .compact-query-form ::v-deep .el-select,

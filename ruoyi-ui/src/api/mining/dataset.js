@@ -65,27 +65,6 @@ export function setCurrentDatasetVersion(datasetId, versionId) {
   })
 }
 
-export function deleteDatasetVersion(datasetId, versionId) {
-  return request({
-    url: '/mining/dataset/' + datasetId + '/versions/' + versionId + '/delete',
-    method: 'put'
-  })
-}
-
-export function restoreDatasetVersion(datasetId, versionId) {
-  return request({
-    url: '/mining/dataset/' + datasetId + '/versions/' + versionId + '/restore',
-    method: 'put'
-  })
-}
-
-export function purgeDatasetVersion(datasetId, versionId) {
-  return request({
-    url: '/mining/dataset/' + datasetId + '/versions/' + versionId + '/purge',
-    method: 'delete'
-  })
-}
-
 export function previewDatasetVersion(datasetId, versionId) {
   return request({
     url: '/mining/dataset/' + datasetId + '/versions/' + versionId + '/preview',

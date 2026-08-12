@@ -16,6 +16,10 @@ public class MiningHomeSummaryVo implements Serializable
 
     private Long modelCount;
 
+    private Long trainingAlgorithmCount;
+
+    private MiningResourceTrendVo resourceTrend;
+
     private List<MiningSceneCardVo> sceneCards;
 
     public Long getDatasetCount()
@@ -36,6 +40,26 @@ public class MiningHomeSummaryVo implements Serializable
     public void setModelCount(Long modelCount)
     {
         this.modelCount = modelCount;
+    }
+
+    public Long getTrainingAlgorithmCount()
+    {
+        return trainingAlgorithmCount;
+    }
+
+    public void setTrainingAlgorithmCount(Long trainingAlgorithmCount)
+    {
+        this.trainingAlgorithmCount = trainingAlgorithmCount;
+    }
+
+    public MiningResourceTrendVo getResourceTrend()
+    {
+        return resourceTrend;
+    }
+
+    public void setResourceTrend(MiningResourceTrendVo resourceTrend)
+    {
+        this.resourceTrend = resourceTrend;
     }
 
     public List<MiningSceneCardVo> getSceneCards()

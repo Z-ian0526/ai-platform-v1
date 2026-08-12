@@ -155,10 +155,6 @@ public class MiningDatasetVersionServiceImpl implements IMiningDatasetVersionSer
 
     private String buildDuplicateVersionMessage(String versionNo, MiningDatasetVersion existingVersion)
     {
-        if (existingVersion != null && "DELETED".equals(existingVersion.getStatus()))
-        {
-            return "版本号 " + versionNo + " 已存在（已归档），请使用新的版本号";
-        }
         return "版本号 " + versionNo + " 已存在，请使用新的版本号";
     }
 
@@ -211,58 +207,15 @@ public class MiningDatasetVersionServiceImpl implements IMiningDatasetVersionSer
     }
 
     @Override
-    public void deleteVersion(Long datasetId, Long versionId, String updateBy)
-    {
-        MiningDataset dataset = miningDatasetMapper.selectMiningDatasetById(datasetId);
-        MiningDatasetVersion version = assertVersionForDelete(dataset, datasetId, versionId, false);
-        version.setStatus("DELETED");
-        version.setUpdatedBy(updateBy);
-        miningDatasetVersionMapper.updateMiningDatasetVersion(version);
-    }
-
-    @Override
-    public void restoreVersion(Long datasetId, Long versionId, String updateBy)
-    {
-        MiningDataset dataset = miningDatasetMapper.selectMiningDatasetById(datasetId);
-        if (dataset == null || "PURGED".equals(dataset.getStatus()))
-        {
-            throw new ServiceException("数据集不存在");
-        }
-        MiningDatasetVersion version = miningDatasetVersionMapper.selectMiningDatasetVersionById(versionId);
-        if (version == null || !datasetId.equals(version.getDatasetId()) || "PURGED".equals(version.getStatus()))
-        {
-            throw new ServiceException("数据集版本不存在");
-        }
-        if (!"DELETED".equals(version.getStatus()))
-        {
-            throw new ServiceException("该版本未归档，无需恢复");
-        }
-        version.setStatus("AVAILABLE");
-        version.setUpdatedBy(updateBy);
-        miningDatasetVersionMapper.updateMiningDatasetVersion(version);
-    }
-
-    @Override
-    @Transactional
-    public void purgeVersion(Long datasetId, Long versionId, String updateBy)
-    {
-        purgeVersionInternal(datasetId, versionId, updateBy, false);
-    }
-
-    @Override
     public void purgeVersionForDatasetPurge(Long datasetId, Long versionId, String updateBy)
     {
-        purgeVersionInternal(datasetId, versionId, updateBy, true);
+        purgeVersionForDataset(datasetId, versionId, updateBy);
     }
 
-    private void purgeVersionInternal(Long datasetId, Long versionId, String updateBy, boolean allowCurrent)
+    private void purgeVersionForDataset(Long datasetId, Long versionId, String updateBy)
     {
         MiningDataset dataset = miningDatasetMapper.selectMiningDatasetById(datasetId);
-        MiningDatasetVersion version = assertVersionForDelete(dataset, datasetId, versionId, allowCurrent);
-        if (!allowCurrent && !"DELETED".equals(version.getStatus()))
-        {
-            throw new ServiceException("请先归档版本，再执行删除");
-        }
+        MiningDatasetVersion version = assertVersionForDatasetPurge(dataset, datasetId, versionId);
         List<MiningDatasetVersionFileTree> tree = fileTreeMapper.selectByVersionId(versionId);
         for (MiningDatasetVersionFileTree node : tree)
         {
@@ -285,16 +238,11 @@ public class MiningDatasetVersionServiceImpl implements IMiningDatasetVersionSer
         miningDatasetVersionMapper.purgeVersion(versionId, purgedVersionNo, updateBy);
     }
 
-    private MiningDatasetVersion assertVersionForDelete(MiningDataset dataset, Long datasetId,
-            Long versionId, boolean allowCurrent)
+    private MiningDatasetVersion assertVersionForDatasetPurge(MiningDataset dataset, Long datasetId, Long versionId)
     {
         if (dataset == null)
         {
             throw new ServiceException("数据集不存在");
-        }
-        if (!allowCurrent && versionId.equals(dataset.getCurrentVersionId()))
-        {
-            throw new ServiceException("当前版本不能删除，请先切换当前版本");
         }
         MiningDatasetVersion version = miningDatasetVersionMapper.selectMiningDatasetVersionById(versionId);
         if (version == null || !datasetId.equals(version.getDatasetId()) || "PURGED".equals(version.getStatus()))

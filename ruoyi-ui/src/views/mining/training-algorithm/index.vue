@@ -200,7 +200,7 @@
       </el-tabs>
     </section>
 
-    <el-dialog :title="uploadForm.id ? '编辑算法' : '上传训练算法包'" :visible.sync="uploadOpen" width="620px" append-to-body>
+    <el-dialog :title="uploadForm.id ? '编辑算法' : '上传训练算法包'" :visible.sync="uploadOpen" width="620px" append-to-body :close-on-click-modal="false">
       <el-form ref="uploadForm" :model="uploadForm" :rules="uploadRules" label-width="110px">
         <el-form-item label="算法名称" prop="algorithmName">
           <el-input v-model="uploadForm.algorithmName" placeholder="例如 YOLO 矿车检测训练" />
@@ -234,17 +234,41 @@
           <el-input v-model="uploadForm.description" type="textarea" :rows="2" />
         </el-form-item>
         <el-form-item v-if="!uploadForm.id" label="算法包" prop="file">
+          <div class="algorithm-validation-panel">
+            <div class="validation-title">上传前请确认</div>
+            <div class="validation-list">
+              <span><i class="el-icon-check"></i> 入口脚本在 ZIP 中存在：python train.py 对应 train.py，python src/train.py 对应 src/train.py</span>
+              <span><i class="el-icon-check"></i> ZIP 只放算法代码，不放训练数据和训练结果</span>
+              <span><i class="el-icon-check"></i> 训练数据由平台挂载到 /workspace/data，产物必须写入 /workspace/output</span>
+              <span><i class="el-icon-check"></i> 推荐根目录提供 algorithm.yaml；不提供时以表单入口命令为准</span>
+            </div>
+          </div>
           <el-upload
             ref="algorithmUpload"
+            class="algorithm-archive-uploader"
+            drag
             action="#"
             :auto-upload="false"
             :limit="1"
+            :file-list="algorithmFileList"
             accept=".zip"
             :on-change="handleAlgorithmFile"
+            :on-exceed="handleAlgorithmFileExceed"
             :on-remove="handleAlgorithmRemove"
+            @drop.native="handleAlgorithmDrop"
           >
-            <el-button size="small" icon="el-icon-folder-opened">选择 zip 包</el-button>
+            <i class="el-icon-upload"></i>
+            <div class="el-upload__text">
+              将训练算法 ZIP 包拖到这里，或<em>点击选择</em>
+            </div>
+            <div class="upload-drop-hint">
+              上传后会校验：ZIP 可读取、入口脚本存在、路径安全，且不能内置 data/ 或 output/ 文件。
+            </div>
           </el-upload>
+          <div v-if="uploadErrorMessage" class="algorithm-upload-error">
+            <i class="el-icon-warning-outline"></i>
+            <span>{{ uploadErrorMessage }}</span>
+          </div>
         </el-form-item>
       </el-form>
       <div slot="footer">
@@ -253,7 +277,7 @@
       </div>
     </el-dialog>
 
-    <el-dialog title="发起训练任务" :visible.sync="trainOpen" width="620px" append-to-body>
+    <el-dialog title="发起训练任务" :visible.sync="trainOpen" width="620px" append-to-body :close-on-click-modal="false">
       <el-form ref="trainForm" :model="trainForm" :rules="trainRules" label-width="120px">
         <el-form-item label="训练算法">
           <el-input :value="selectedAlgorithm ? selectedAlgorithm.algorithmName : ''" disabled />
@@ -376,6 +400,8 @@ export default {
       algorithmLoading: false,
       jobLoading: false,
       uploading: false,
+      algorithmFileList: [],
+      uploadErrorMessage: '',
       submittingJob: false,
       uploadOpen: false,
       trainOpen: false,
@@ -517,24 +543,94 @@ export default {
     },
     openUpload() {
       this.uploadForm = this.defaultUploadForm()
+      this.algorithmFileList = []
+      this.uploadErrorMessage = ''
       this.uploadOpen = true
       this.$nextTick(() => {
         if (this.$refs.algorithmUpload) this.$refs.algorithmUpload.clearFiles()
       })
     },
     openEdit(row) {
+      this.algorithmFileList = []
+      this.uploadErrorMessage = ''
       this.uploadForm = Object.assign(this.defaultUploadForm(), row, { file: null })
       this.uploadOpen = true
     },
-    handleAlgorithmFile(file) {
+    handleAlgorithmFile(file, fileList) {
+      this.uploadErrorMessage = ''
+      if (!this.isAlgorithmZipFile(file)) {
+        this.showAlgorithmZipWarning()
+        this.handleAlgorithmRemove()
+        return
+      }
+      this.algorithmFileList = fileList.slice(-1)
       this.uploadForm.file = file.raw
+      if (this.$refs.uploadForm) this.$refs.uploadForm.clearValidate('file')
     },
     handleAlgorithmRemove() {
+      this.algorithmFileList = []
       this.uploadForm.file = null
+      this.uploadErrorMessage = ''
+      if (this.$refs.algorithmUpload) this.$refs.algorithmUpload.clearFiles()
+    },
+    handleAlgorithmDrop(event) {
+      this.handleAlgorithmArchiveDrop(event)
+    },
+    handleAlgorithmFileExceed(files) {
+      this.replaceWithLastAlgorithmZipFile(files)
+    },
+    handleAlgorithmArchiveDrop(event) {
+      const files = Array.prototype.slice.call(
+        event && event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files : []
+      )
+      if (!files.length) return
+      const zipFile = this.pickLastAlgorithmZipFile(files)
+      if (!zipFile) {
+        this.showAlgorithmZipWarning()
+        return
+      }
+      if (files.length > 1 && files.some(file => !this.isAlgorithmZipFile(file))) {
+        this.showAlgorithmZipWarning(true)
+      }
+    },
+    replaceWithLastAlgorithmZipFile(files) {
+      const list = Array.prototype.slice.call(files || [])
+      const zipFile = this.pickLastAlgorithmZipFile(list)
+      if (!zipFile) {
+        this.showAlgorithmZipWarning()
+        return
+      }
+      if (list.length > 1 && list.some(file => !this.isAlgorithmZipFile(file))) {
+        this.showAlgorithmZipWarning(true)
+      }
+      const uploader = this.$refs.algorithmUpload
+      if (!uploader) return
+      uploader.clearFiles()
+      uploader.handleStart(zipFile)
+    },
+    isAlgorithmZipFile(file) {
+      const name = (file && file.name ? file.name : '').toLowerCase()
+      return /\.zip$/.test(name)
+    },
+    pickLastAlgorithmZipFile(files) {
+      const list = Array.prototype.slice.call(files || [])
+      for (let index = list.length - 1; index >= 0; index--) {
+        if (this.isAlgorithmZipFile(list[index])) return list[index]
+      }
+      return null
+    },
+    showAlgorithmZipWarning(hasMixedFiles) {
+      const message = hasMixedFiles ? '已忽略非 .zip 文件，仅保留 ZIP 算法包' : '仅支持 .zip 格式训练算法包'
+      const now = Date.now()
+      if (this.lastAlgorithmZipWarning === message && now - (this.lastAlgorithmZipWarningTime || 0) < 300) return
+      this.lastAlgorithmZipWarning = message
+      this.lastAlgorithmZipWarningTime = now
+      this.$message.warning(message)
     },
     submitUpload() {
       this.$refs.uploadForm.validate(valid => {
         if (!valid) return
+        this.uploadErrorMessage = ''
         if (this.uploadForm.defaultParamsJson && !this.isJson(this.uploadForm.defaultParamsJson)) {
           this.$modal.msgError('默认参数必须是合法 JSON')
           return
@@ -557,13 +653,24 @@ export default {
           }
         })
         uploadAlgorithm(data).then(() => {
-          this.$modal.msgSuccess('上传成功，训练或部署时将按需构建镜像')
+          this.$modal.msgSuccess('上传成功，算法包校验通过，训练或部署时将按需构建镜像')
           this.uploadOpen = false
           this.getAlgorithms()
+        }).catch(error => {
+          this.uploadErrorMessage = '校验失败：' + this.extractUploadErrorMessage(error)
         }).finally(() => {
           this.uploading = false
         })
       })
+    },
+    extractUploadErrorMessage(error) {
+      if (!error) return '上传失败，请检查算法包后重试'
+      if (error.response && error.response.data && error.response.data.msg) {
+        return error.response.data.msg
+      }
+      if (error.message) return error.message
+      if (typeof error === 'string') return error
+      return '上传失败，请检查算法包后重试'
     },
     toggleAlgorithm(row) {
       const next = row.status === 'ENABLED' ? 'DISABLED' : 'ENABLED'
@@ -1014,6 +1121,120 @@ export default {
 .detail-note {
   margin-left: 8px;
   color: #606266;
+}
+
+.algorithm-validation-panel {
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  background: #f7fbfb;
+  border: 1px solid #c8e3df;
+  border-left: 4px solid #1f7a73;
+  border-radius: 6px;
+}
+
+.validation-title {
+  margin-bottom: 8px;
+  color: #11635e;
+  font-weight: 600;
+}
+
+.validation-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  color: #4b5563;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.validation-list span {
+  display: inline-flex;
+  gap: 5px;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.validation-list i {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #1f7a73;
+}
+
+.algorithm-archive-uploader {
+  width: 100%;
+}
+
+.algorithm-archive-uploader ::v-deep .el-upload {
+  width: 100%;
+}
+
+.algorithm-archive-uploader ::v-deep .el-upload-dragger {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 168px;
+  border: 1px dashed #b9c9d6;
+  border-radius: 6px;
+  background: #fbfdff;
+  transition: border-color .2s ease, background .2s ease;
+}
+
+.algorithm-archive-uploader ::v-deep .el-upload-dragger:hover,
+.algorithm-archive-uploader ::v-deep .el-upload-dragger:focus {
+  border-color: #1f7a73;
+  background: #f4fbfa;
+}
+
+.algorithm-archive-uploader ::v-deep .el-icon-upload {
+  margin: 0 0 8px;
+  color: #1f7a73;
+  font-size: 42px;
+  line-height: 1;
+}
+
+.algorithm-archive-uploader ::v-deep .el-upload__text {
+  color: #3f4a5a;
+  font-size: 14px;
+}
+
+.algorithm-archive-uploader ::v-deep .el-upload__text em {
+  color: #1f7a73;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.upload-drop-hint {
+  max-width: 440px;
+  margin-top: 8px;
+  color: #8a93a5;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.algorithm-archive-uploader ::v-deep .el-upload-list {
+  margin-top: 8px;
+}
+
+.algorithm-upload-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  color: #c45656;
+  background: #fef0f0;
+  border: 1px solid #fde2e2;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.algorithm-upload-error i {
+  flex: 0 0 auto;
+  margin-top: 2px;
 }
 
 .publish-stepper {

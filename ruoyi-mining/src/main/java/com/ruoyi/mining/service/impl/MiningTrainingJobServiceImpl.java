@@ -899,6 +899,7 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
             }
 
             updateStage(jobId, MiningConstants.STATUS_RUNNING, "COLLECT_ARTIFACTS", 85, null);
+            validateTrainingOutput(outputDir, algorithm);
             String metricsJson = readMetrics(outputDir);
             Long modelFileId = uploadBestModel(outputDir, jobId);
             Long artifactFileId = null;
@@ -1615,6 +1616,102 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
                 .orElse(null);
         return first == null ? null : uploadLocalFile(first, "TRAINING_MODEL", jobId,
                 first.getFileName().toString(), guessMime(first.getFileName().toString()));
+    }
+
+    private void validateTrainingOutput(Path outputDir, MiningTrainingAlgorithm algorithm) throws Exception
+    {
+        if (outputDir == null || !Files.isDirectory(outputDir))
+        {
+            throw new ServiceException("训练产物校验失败：output 目录不存在，请将训练结果写入 OUTPUT_DIR 或 MINING_OUTPUT_DIR");
+        }
+        long usefulFiles;
+        try (java.util.stream.Stream<Path> stream = Files.walk(outputDir))
+        {
+            usefulFiles = stream.filter(Files::isRegularFile)
+                    .filter(path -> !"train.log".equalsIgnoreCase(path.getFileName().toString()))
+                    .count();
+        }
+        if (usefulFiles == 0)
+        {
+            throw new ServiceException("训练产物校验失败：/workspace/output 为空，请确认算法代码将模型或指标写入 OUTPUT_DIR");
+        }
+        List<String> modelPatterns = configuredModelPatterns(algorithm);
+        boolean hasModel = false;
+        try (java.util.stream.Stream<Path> stream = Files.walk(outputDir))
+        {
+            hasModel = stream.filter(Files::isRegularFile)
+                    .anyMatch(path -> matchesDeclaredModelOutput(outputDir, path, modelPatterns));
+        }
+        if (!hasModel)
+        {
+            throw new ServiceException("训练产物校验失败：未在 /workspace/output 找到 algorithm.yaml outputs.required 声明的模型产物，当前要求："
+                    + String.join(", ", modelPatterns));
+        }
+    }
+
+    private List<String> configuredModelPatterns(MiningTrainingAlgorithm algorithm)
+    {
+        List<String> patterns = new ArrayList<>();
+        if (algorithm != null && !StringUtils.isEmpty(algorithm.getDefaultParamsJson()))
+        {
+            try
+            {
+                JSONObject params = JSON.parseObject(algorithm.getDefaultParamsJson());
+                JSONArray values = params.getJSONArray("modelPatterns");
+                if (values != null)
+                {
+                    for (Object value : values)
+                    {
+                        if (value != null && !StringUtils.isEmpty(String.valueOf(value)))
+                        {
+                            patterns.add(String.valueOf(value));
+                        }
+                    }
+                }
+            }
+            catch (Exception ignored)
+            {
+                // Legacy algorithms may have non-standard params; fall back to common model names.
+            }
+        }
+        if (patterns.isEmpty())
+        {
+            patterns.add("best.pt");
+            patterns.add("runs/**/weights/best.pt");
+            patterns.add("model.pt");
+            patterns.add("model.onnx");
+        }
+        return patterns;
+    }
+
+    private boolean matchesDeclaredModelOutput(Path outputDir, Path file, List<String> modelPatterns)
+    {
+        String name = file.getFileName().toString();
+        String relative = outputDir.relativize(file).toString().replace("\\", "/");
+        for (String rawPattern : modelPatterns)
+        {
+            String pattern = rawPattern == null ? "" : rawPattern.replace("\\", "/").trim();
+            if (StringUtils.isEmpty(pattern))
+            {
+                continue;
+            }
+            if (relative.equals(pattern) || name.equals(pattern))
+            {
+                return true;
+            }
+            try
+            {
+                if (java.nio.file.FileSystems.getDefault().getPathMatcher("glob:" + pattern).matches(Path.of(relative)))
+                {
+                    return true;
+                }
+            }
+            catch (Exception ignored)
+            {
+                // Invalid glob patterns are ignored here; upload validation already requires a declared model output.
+            }
+        }
+        return false;
     }
 
     private Long uploadOutputZip(Path outputDir, Long jobId) throws Exception

@@ -89,7 +89,7 @@
                   clearable
                   size="small"
                   prefix-icon="el-icon-search"
-                  placeholder="&#x8BF7;&#x8F93;&#x5165;&#x6A21;&#x578B;&#x540D;&#x79F0;&#x6216;&#x8BF4;&#x660E;"
+                  placeholder="请输入模型名称"
                   @keyup.enter.native="applyQuery"
                   @clear="applyQuery"
                 />
@@ -185,15 +185,9 @@ export default {
       const query = this.activeQuery
       const keyword = query.keyword.trim().toLowerCase()
       const rows = this.modelList.filter(model => {
-        const text = [
-          model.modelName,
-          model.description,
-          model.modelType,
-          model.datasetSceneName,
-          this.taskSceneLabel(model.taskScene)
-        ].join(' ').toLowerCase()
+        const modelName = String(model.modelName || '').toLowerCase()
 
-        return (!keyword || text.includes(keyword)) &&
+        return (!keyword || modelName.includes(keyword)) &&
           (!query.specialty || this.specialtyValue(model) === query.specialty) &&
           (!query.modelType || model.modelType === query.modelType) &&
           (!query.taskScene || (model.taskScene || '') === query.taskScene) &&

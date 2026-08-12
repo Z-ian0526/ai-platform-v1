@@ -15,6 +15,7 @@ import com.ruoyi.mining.mapper.MiningTrainingAlgorithmMapper;
 import com.ruoyi.mining.service.IMiningFileRecordService;
 import com.ruoyi.mining.service.IMiningTrainingAlgorithmService;
 import com.ruoyi.mining.training.manifest.AlgorithmManifest;
+import com.ruoyi.mining.training.manifest.AlgorithmPackageValidator;
 import com.ruoyi.mining.training.manifest.AlgorithmManifestParser;
 import com.ruoyi.mining.training.TrainingAlgorithmImageBuilder;
 
@@ -29,6 +30,9 @@ public class MiningTrainingAlgorithmServiceImpl implements IMiningTrainingAlgori
 
     @Autowired
     private AlgorithmManifestParser manifestParser;
+
+    @Autowired
+    private AlgorithmPackageValidator packageValidator;
 
     @Autowired
     private TrainingAlgorithmImageBuilder imageBuilder;
@@ -72,15 +76,15 @@ public class MiningTrainingAlgorithmServiceImpl implements IMiningTrainingAlgori
     {
         if (file == null || file.isEmpty())
         {
-            throw new ServiceException("Algorithm package is required");
+            throw new ServiceException("请上传算法包 ZIP 文件");
         }
         String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
         if (!original.endsWith(".zip"))
         {
-            throw new ServiceException("Algorithm package must be a .zip file");
+            throw new ServiceException("算法包仅支持 .zip 文件");
         }
 
-        AlgorithmManifest manifest = manifestParser.parse(file);
+        AlgorithmManifest manifest = packageValidator.validate(file, entrypoint);
         MiningFileRecord record = fileRecordService.uploadFile(file, "TRAINING_ALGORITHM_PACKAGE", null, createBy);
         MiningTrainingAlgorithm algorithm = new MiningTrainingAlgorithm();
         algorithm.setAlgorithmName(StringUtils.isEmpty(algorithmName) && !StringUtils.isEmpty(manifest.getName())
@@ -150,7 +154,7 @@ public class MiningTrainingAlgorithmServiceImpl implements IMiningTrainingAlgori
     {
         if (StringUtils.isEmpty(algorithm.getAlgorithmName()))
         {
-            throw new ServiceException("Algorithm name is required");
+            throw new ServiceException("请输入算法名称");
         }
         if (StringUtils.isEmpty(algorithm.getAlgorithmCode()))
         {
