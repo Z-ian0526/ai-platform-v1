@@ -23,12 +23,16 @@ public class MiningDataset extends BaseEntity
     private String owner;
     private String status;
     private Long currentVersionId;
+    private Long currentTrainVersionId;
+    private Long currentTestVersionId;
     private String callConfig;
     private String tags;
     private String description;
     private String fileExt;
     private String originalName;
     private String currentVersionNo;
+    private String currentTrainVersionNo;
+    private String currentTestVersionNo;
     private Integer currentVersionFileCount;
     private Long currentVersionTotalSize;
     private String subsetType;
@@ -162,6 +166,11 @@ public class MiningDataset extends BaseEntity
         this.currentVersionId = currentVersionId;
     }
 
+    public Long getCurrentTrainVersionId() { return currentTrainVersionId; }
+    public void setCurrentTrainVersionId(Long currentTrainVersionId) { this.currentTrainVersionId = currentTrainVersionId; }
+    public Long getCurrentTestVersionId() { return currentTestVersionId; }
+    public void setCurrentTestVersionId(Long currentTestVersionId) { this.currentTestVersionId = currentTestVersionId; }
+
     public String getCallConfig()
     {
         return callConfig;
@@ -198,6 +207,10 @@ public class MiningDataset extends BaseEntity
     public void setOriginalName(String originalName) { this.originalName = originalName; }
     public String getCurrentVersionNo() { return currentVersionNo; }
     public void setCurrentVersionNo(String currentVersionNo) { this.currentVersionNo = currentVersionNo; }
+    public String getCurrentTrainVersionNo() { return currentTrainVersionNo; }
+    public void setCurrentTrainVersionNo(String currentTrainVersionNo) { this.currentTrainVersionNo = currentTrainVersionNo; }
+    public String getCurrentTestVersionNo() { return currentTestVersionNo; }
+    public void setCurrentTestVersionNo(String currentTestVersionNo) { this.currentTestVersionNo = currentTestVersionNo; }
     public Integer getCurrentVersionFileCount() { return currentVersionFileCount; }
     public void setCurrentVersionFileCount(Integer currentVersionFileCount) { this.currentVersionFileCount = currentVersionFileCount; }
     public Long getCurrentVersionTotalSize() { return currentVersionTotalSize; }

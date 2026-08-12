@@ -22,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,7 +73,7 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
     private static final DateTimeFormatter JOB_NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final DateTimeFormatter DATE_PATH_FORMATTER = DateTimeFormatter.ofPattern("yyyy/MM/dd");
     private static final DateTimeFormatter DISPLAY_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final long DEFAULT_TIMEOUT_MINUTES = 120L;
+    private static final long DEFAULT_TIMEOUT_MINUTES = 720L;
     private static final int HEARTBEAT_TIMEOUT_MINUTES = 10;
     private static final String DEFAULT_ENTRYPOINT = "python train.py";
     private static final String DEFAULT_PYTHON_COMMAND = "python";
@@ -87,6 +89,27 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
 
     @Value("${platform.script.python-command:python}")
     private String pythonCommand;
+
+    @Value("${mining.training.container.shm-size:2g}")
+    private String trainingContainerShmSize;
+
+    @Value("${mining.training.container.default-memory:8g}")
+    private String trainingDefaultMemoryLimit;
+
+    @Value("${mining.training.container.min-memory:4g}")
+    private String trainingMinMemoryLimit;
+
+    @Value("${mining.training.defaults.batch:4}")
+    private Integer trainingDefaultBatch;
+
+    @Value("${mining.training.defaults.workers:0}")
+    private Integer trainingDefaultWorkers;
+
+    @Value("${mining.training.defaults.max-batch:8}")
+    private Integer trainingMaxBatch;
+
+    @Value("${mining.training.defaults.max-workers:0}")
+    private Integer trainingMaxWorkers;
 
     @Autowired
     private MiningTrainingJobMapper jobMapper;
@@ -166,6 +189,7 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
         {
             job.setParamsJson(StringUtils.isEmpty(algorithm.getDefaultParamsJson()) ? "{}" : algorithm.getDefaultParamsJson());
         }
+        normalizeResourceConfig(job);
         job.setJobNo(generateJobNo());
         job.setStatus(MiningConstants.STATUS_PENDING);
         job.setStage("PENDING");
@@ -215,6 +239,11 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
         next.setDatasetId(old.getDatasetId());
         next.setDatasetVersionId(old.getDatasetVersionId());
         next.setParamsJson(old.getParamsJson());
+        next.setCpuLimit(old.getCpuLimit());
+        next.setMemoryLimit(old.getMemoryLimit());
+        next.setGpuCount(old.getGpuCount());
+        next.setGpuDeviceIds(old.getGpuDeviceIds());
+        next.setTimeoutMinutes(old.getTimeoutMinutes());
         next.setRemark("Restarted from " + old.getJobNo());
         return createTrainingJob(next, createBy);
     }
@@ -885,7 +914,9 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
 
             updateStage(jobId, MiningConstants.STATUS_RUNNING, "TRAINING", 50, null);
             taskLogService.log(taskId, "INFO", "Starting training process: " + algorithm.getEntrypoint());
-            int exitCode = runTrainingContainer(taskId, jobId, algorithm, dataDir, outputDir, paramsFile, datasetYaml, trainLog);
+            MiningTrainingJob runtimeJob = jobMapper.selectMiningTrainingJobById(jobId);
+            int exitCode = runTrainingContainer(taskId, runtimeJob == null ? job : runtimeJob,
+                    algorithm, dataDir, outputDir, paramsFile, datasetYaml, trainLog);
             captureContainerSnapshotQuietly(taskId, jobId, workDir);
             if (exitCode != 0)
             {
@@ -895,7 +926,7 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
                     taskLogService.log(taskId, "WARN", "Training process stopped after user cancellation");
                     return;
                 }
-                throw new ServiceException("Training process exited with code " + exitCode);
+                throw new ServiceException(trainingExitFailureReason(exitCode, trainLog));
             }
 
             updateStage(jobId, MiningConstants.STATUS_RUNNING, "COLLECT_ARTIFACTS", 85, null);
@@ -945,9 +976,171 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
     }
 
 
-    private int runTrainingContainer(Long taskId, Long jobId, MiningTrainingAlgorithm algorithm,
+    private void normalizeResourceConfig(MiningTrainingJob job)
+    {
+        String gpuDeviceIds = normalizeGpuDeviceIds(job.getGpuDeviceIds());
+        job.setParamsJson(normalizeTrainingParams(job.getParamsJson()));
+        job.setCpuLimit(normalizeCpuLimit(job.getCpuLimit()));
+        job.setMemoryLimit(normalizeMemoryLimit(job.getMemoryLimit()));
+        job.setGpuDeviceIds(gpuDeviceIds);
+        job.setGpuCount(normalizeGpuCount(job.getGpuCount(), gpuDeviceIds));
+        job.setTimeoutMinutes(normalizeTimeoutMinutes(job.getTimeoutMinutes()));
+    }
+
+    private Double normalizeCpuLimit(Double cpuLimit)
+    {
+        double value = cpuLimit == null ? 1D : cpuLimit;
+        if (value < 0.1D || value > 128D)
+        {
+            throw new ServiceException("CPU 数量必须在 0.1 到 128 之间");
+        }
+        return value;
+    }
+
+    private String normalizeMemoryLimit(String memoryLimit)
+    {
+        String value = normalizeDockerSize(memoryLimit, "内存上限");
+        if (value.isEmpty())
+        {
+            return defaultMemoryLimit();
+        }
+        String minMemory = normalizeDockerSize(trainingMinMemoryLimit, "最低内存上限");
+        if (!minMemory.isEmpty() && dockerSizeToMiB(value) < dockerSizeToMiB(minMemory))
+        {
+            return minMemory;
+        }
+        return value;
+    }
+
+    private String defaultMemoryLimit()
+    {
+        String defaultMemory = normalizeDockerSize(trainingDefaultMemoryLimit, "默认内存上限");
+        return defaultMemory.isEmpty() ? "8g" : defaultMemory;
+    }
+
+    private String normalizeTrainingParams(String paramsJson)
+    {
+        JSONObject params = parseJsonObject(paramsJson);
+        if (!params.containsKey("batch") && trainingDefaultBatch != null && trainingDefaultBatch > 0)
+        {
+            params.put("batch", trainingDefaultBatch);
+        }
+        Integer batch = integerParam(params, "batch");
+        if (batch != null && trainingMaxBatch != null && trainingMaxBatch > 0 && batch > trainingMaxBatch)
+        {
+            params.put("batch", trainingMaxBatch);
+        }
+        if (!params.containsKey("workers") && trainingDefaultWorkers != null && trainingDefaultWorkers >= 0)
+        {
+            params.put("workers", trainingDefaultWorkers);
+        }
+        Integer workers = integerParam(params, "workers");
+        if (workers != null && trainingMaxWorkers != null && trainingMaxWorkers >= 0 && workers > trainingMaxWorkers)
+        {
+            params.put("workers", trainingMaxWorkers);
+        }
+        return params.toJSONString();
+    }
+
+    private Integer integerParam(JSONObject params, String name)
+    {
+        try
+        {
+            Object value = params.get(name);
+            if (value == null || StringUtils.isEmpty(String.valueOf(value)))
+            {
+                return null;
+            }
+            return Integer.parseInt(String.valueOf(value));
+        }
+        catch (Exception e)
+        {
+            return null;
+        }
+    }
+
+    private String normalizeGpuDeviceIds(String gpuDeviceIds)
+    {
+        String value = gpuDeviceIds == null ? "" : gpuDeviceIds.trim();
+        if (value.isEmpty())
+        {
+            return null;
+        }
+        if (!value.matches("[0-9]+(,[0-9]+)*"))
+        {
+            throw new ServiceException("GPU 设备编号格式不正确，例如 0,1,3");
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        for (String id : value.split(","))
+        {
+            ids.add(id);
+        }
+        if (ids.size() > 16)
+        {
+            throw new ServiceException("GPU 设备数量不能超过 16");
+        }
+        return String.join(",", ids);
+    }
+
+    private String normalizeDockerSize(String value, String label)
+    {
+        String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty())
+        {
+            return "";
+        }
+        if (!normalized.matches("[1-9][0-9]*(m|g|mi|gi)"))
+        {
+            throw new ServiceException(label + "格式不正确，例如 512m、2g、16gi");
+        }
+        return normalized;
+    }
+
+    private long dockerSizeToMiB(String value)
+    {
+        String normalized = normalizeDockerSize(value, "Docker 资源大小");
+        if (normalized.isEmpty())
+        {
+            return 0L;
+        }
+        String number = normalized.replaceAll("[a-z]+$", "");
+        long amount = Long.parseLong(number);
+        if (normalized.endsWith("g") || normalized.endsWith("gi"))
+        {
+            return amount * 1024L;
+        }
+        return amount;
+    }
+
+    private Integer normalizeGpuCount(Integer gpuCount, String gpuDeviceIds)
+    {
+        int value = gpuDeviceIds == null ? (gpuCount == null ? 0 : gpuCount) : gpuDeviceIds.split(",").length;
+        if (value < 0 || value > 16)
+        {
+            throw new ServiceException("GPU 数量不能小于 0 且不超过 16");
+        }
+        return value;
+    }
+
+    private Integer normalizeTimeoutMinutes(Integer timeoutMinutes)
+    {
+        int value = timeoutMinutes == null ? (int) DEFAULT_TIMEOUT_MINUTES : timeoutMinutes;
+        if (value < 1 || value > 10080)
+        {
+            throw new ServiceException("最长运行时长必须在 1 到 10080 分钟之间");
+        }
+        return value;
+    }
+
+    private long resolveTimeoutMinutes(MiningTrainingJob job)
+    {
+        return job.getTimeoutMinutes() == null ? DEFAULT_TIMEOUT_MINUTES : job.getTimeoutMinutes();
+    }
+
+    private int runTrainingContainer(Long taskId, MiningTrainingJob job, MiningTrainingAlgorithm algorithm,
             Path dataDir, Path outputDir, Path paramsFile, Path datasetYaml, Path trainLog) throws Exception
     {
+        Long jobId = job.getId();
         String containerName = trainingContainerName(jobId);
         String entrypoint = StringUtils.isEmpty(algorithm.getEntrypoint()) ? DEFAULT_ENTRYPOINT : algorithm.getEntrypoint();
         List<String> command = new ArrayList<>();
@@ -955,6 +1148,32 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
         command.add("run");
         command.add("--name");
         command.add(containerName);
+        String shmSize = normalizeDockerSize(trainingContainerShmSize, "共享内存大小");
+        if (!StringUtils.isEmpty(shmSize))
+        {
+            command.add("--shm-size");
+            command.add(shmSize);
+        }
+        if (job.getCpuLimit() != null && job.getCpuLimit() > 0D)
+        {
+            command.add("--cpus");
+            command.add(String.valueOf(job.getCpuLimit()));
+        }
+        if (!StringUtils.isEmpty(job.getMemoryLimit()))
+        {
+            command.add("--memory");
+            command.add(job.getMemoryLimit());
+        }
+        if (!StringUtils.isEmpty(job.getGpuDeviceIds()))
+        {
+            command.add("--gpus");
+            command.add("device=" + job.getGpuDeviceIds());
+        }
+        else if (job.getGpuCount() != null && job.getGpuCount() > 0)
+        {
+            command.add("--gpus");
+            command.add(String.valueOf(job.getGpuCount()));
+        }
         command.add("-v");
         command.add(dockerBind(dataDir, "/workspace/data"));
         command.add("-v");
@@ -989,7 +1208,7 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
         {
             Object lock = new Object();
             DockerCommandExecutor.CommandResult result = dockerCommandExecutor.execute(
-                    (int) TimeUnit.MINUTES.toSeconds(DEFAULT_TIMEOUT_MINUTES), line -> {
+                    (int) TimeUnit.MINUTES.toSeconds(resolveTimeoutMinutes(job)), line -> {
                         synchronized (lock)
                         {
                             try
@@ -1070,6 +1289,32 @@ public class MiningTrainingJobServiceImpl implements IMiningTrainingJobService
             return result.getStdout();
         }
         return "docker command exited with code " + result.getExitCode();
+    }
+
+    private String trainingExitFailureReason(int exitCode, Path trainLog)
+    {
+        String defaultReason = "Training process exited with code " + exitCode;
+        if (trainLog == null || !Files.isRegularFile(trainLog))
+        {
+            return defaultReason;
+        }
+        try
+        {
+            String logText = Files.readString(trainLog, StandardCharsets.UTF_8);
+            String lower = logText.toLowerCase(Locale.ROOT);
+            if (lower.contains("unable to allocate shared memory")
+                    || lower.contains("/dev/shm")
+                    || (lower.contains("shm") && lower.contains("no space left on device")))
+            {
+                return "训练容器共享内存不足：请增大 mining.training.container.shm-size（建议 2g/4g），"
+                        + "或降低训练参数 batch/workers。";
+            }
+        }
+        catch (Exception ignored)
+        {
+            // Keep the original exit-code message if the training log cannot be read.
+        }
+        return defaultReason;
     }
 
     private int runProcess(Long taskId, Long jobId, Path algorithmDir, Path dataDir, Path outputDir, Path paramsFile,

@@ -16,7 +16,7 @@ public interface IMiningTrainingAlgorithmService
 
     int deleteMiningTrainingAlgorithmById(Long id);
 
-    MiningTrainingAlgorithm uploadAlgorithm(String algorithmName, String algorithmCode, String algorithmType,
+    MiningTrainingAlgorithm uploadAlgorithm(String algorithmName, String algorithmCode, Long datasetSceneId, String algorithmType,
             String datasetType, String framework, String versionNo, String entrypoint, String defaultParamsJson,
             String description, MultipartFile file, String createBy);
 

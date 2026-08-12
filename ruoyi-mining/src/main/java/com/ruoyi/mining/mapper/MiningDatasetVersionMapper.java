@@ -8,6 +8,8 @@ public interface MiningDatasetVersionMapper
 {
     public MiningDatasetVersion selectMiningDatasetVersionById(Long id);
     public List<MiningDatasetVersion> selectMiningDatasetVersionByDatasetId(Long datasetId);
+    public List<MiningDatasetVersion> selectMiningDatasetVersionByDatasetIdAndSubset(
+            @Param("datasetId") Long datasetId, @Param("subsetType") String subsetType);
     public List<MiningDatasetVersion> selectMiningDatasetVersionByDatasetIdIncludingDeleted(Long datasetId);
     public List<String> selectAllVersionNosByDatasetId(Long datasetId);
     public MiningDatasetVersion selectByDatasetIdAndVersionNo(@Param("datasetId") Long datasetId,

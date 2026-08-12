@@ -5,6 +5,8 @@
         <id property="id" column="id" />
         <result property="algorithmName" column="algorithm_name" />
         <result property="algorithmCode" column="algorithm_code" />
+        <result property="datasetSceneId" column="dataset_scene_id" />
+        <result property="datasetSceneName" column="dataset_scene_name" />
         <result property="algorithmType" column="algorithm_type" />
         <result property="datasetType" column="dataset_type" />
         <result property="framework" column="framework" />
@@ -26,11 +28,13 @@
     </resultMap>
 
     <sql id="selectMiningTrainingAlgorithmVo">
-        select id, algorithm_name, algorithm_code, algorithm_type, dataset_type, framework, version_no,
-               package_file_id, training_image_ref, image_status, image_fail_reason, image_build_log_file_id,
-               entrypoint, cast(default_params_json as text) as default_params_json,
-               status, description, created_by, created_time, updated_by, updated_time, remark
-        from mining_training_algorithm
+        select a.id, a.algorithm_name, a.algorithm_code, a.dataset_scene_id, s.category_name as dataset_scene_name,
+               a.algorithm_type, a.dataset_type, a.framework, a.version_no,
+               a.package_file_id, a.training_image_ref, a.image_status, a.image_fail_reason, a.image_build_log_file_id,
+               a.entrypoint, cast(a.default_params_json as text) as default_params_json,
+               a.status, a.description, a.created_by, a.created_time, a.updated_by, a.updated_time, a.remark
+        from mining_training_algorithm a
+            left join resource_category_standard s on s.id = a.dataset_scene_id and s.category_type = 'SPECIALTY'
     </sql>
 
     <select id="selectMiningTrainingAlgorithmList" parameterType="MiningTrainingAlgorithm" resultMap="MiningTrainingAlgorithmResult">
@@ -38,6 +42,7 @@
         <where>
             <if test="algorithmName != null and algorithmName != ''">AND algorithm_name like concat('%', #{algorithmName}, '%')</if>
             <if test="algorithmCode != null and algorithmCode != ''">AND algorithm_code like concat('%', #{algorithmCode}, '%')</if>
+            <if test="datasetSceneId != null">AND dataset_scene_id = #{datasetSceneId}</if>
             <if test="algorithmType != null and algorithmType != ''">AND algorithm_type = #{algorithmType}</if>
             <if test="datasetType != null and datasetType != ''">AND dataset_type = #{datasetType}</if>
             <if test="framework != null and framework != ''">AND framework = #{framework}</if>
@@ -49,12 +54,13 @@
 
     <select id="selectMiningTrainingAlgorithmById" parameterType="Long" resultMap="MiningTrainingAlgorithmResult">
         <include refid="selectMiningTrainingAlgorithmVo"/>
-        where id = #{id}
+        where a.id = #{id}
     </select>
 
     <insert id="insertMiningTrainingAlgorithm" parameterType="MiningTrainingAlgorithm" useGeneratedKeys="true" keyProperty="id">
         insert into mining_training_algorithm(
             algorithm_name, algorithm_code,
+            dataset_scene_id,
             <if test="algorithmType != null and algorithmType != ''">algorithm_type,</if>
             <if test="datasetType != null and datasetType != ''">dataset_type,</if>
             <if test="framework != null and framework != ''">framework,</if>
@@ -74,6 +80,7 @@
             updated_time
         ) values (
             #{algorithmName}, #{algorithmCode},
+            #{datasetSceneId},
             <if test="algorithmType != null and algorithmType != ''">#{algorithmType},</if>
             <if test="datasetType != null and datasetType != ''">#{datasetType},</if>
             <if test="framework != null and framework != ''">#{framework},</if>
@@ -99,6 +106,7 @@
         <set>
             <if test="algorithmName != null and algorithmName != ''">algorithm_name = #{algorithmName},</if>
             <if test="algorithmCode != null and algorithmCode != ''">algorithm_code = #{algorithmCode},</if>
+            <if test="datasetSceneId != null">dataset_scene_id = #{datasetSceneId},</if>
             <if test="algorithmType != null and algorithmType != ''">algorithm_type = #{algorithmType},</if>
             <if test="datasetType != null and datasetType != ''">dataset_type = #{datasetType},</if>
             <if test="framework != null and framework != ''">framework = #{framework},</if>

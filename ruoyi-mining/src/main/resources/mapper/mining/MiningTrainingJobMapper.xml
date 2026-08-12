@@ -7,12 +7,19 @@
         <result property="algorithmId" column="algorithm_id" />
         <result property="algorithmName" column="algorithm_name" />
         <result property="datasetId" column="dataset_id" />
+        <result property="datasetName" column="dataset_name" />
         <result property="datasetVersionId" column="dataset_version_id" />
+        <result property="datasetVersionNo" column="dataset_version_no" />
         <result property="taskId" column="task_id" />
         <result property="status" column="status" />
         <result property="stage" column="stage" />
         <result property="progress" column="progress" />
         <result property="paramsJson" column="params_json" />
+        <result property="cpuLimit" column="cpu_limit" />
+        <result property="memoryLimit" column="memory_limit" />
+        <result property="gpuCount" column="gpu_count" />
+        <result property="gpuDeviceIds" column="gpu_device_ids" />
+        <result property="timeoutMinutes" column="timeout_minutes" />
         <result property="metricsJson" column="metrics_json" />
         <result property="artifactFileId" column="artifact_file_id" />
         <result property="modelFileId" column="model_file_id" />
@@ -34,13 +41,17 @@
     </resultMap>
 
     <sql id="selectMiningTrainingJobVo">
-        select j.id, j.job_no, j.algorithm_id, a.algorithm_name, j.dataset_id, j.dataset_version_id,
+        select j.id, j.job_no, j.algorithm_id, a.algorithm_name, j.dataset_id, d.dataset_name,
+               j.dataset_version_id, dv.version_no as dataset_version_no,
                j.task_id, j.status, j.stage, j.progress, cast(j.params_json as text) as params_json,
+               j.cpu_limit, j.memory_limit, j.gpu_count, j.gpu_device_ids, j.timeout_minutes,
                cast(j.metrics_json as text) as metrics_json, j.artifact_file_id, j.model_file_id,
                j.log_file_id, j.output_summary, j.local_work_dir, j.local_resource_status, j.local_resource_size, j.local_resource_file_count, j.fail_reason, j.started_time, j.finished_time, j.cleaned_time,
                j.created_by, j.created_time, j.updated_by, j.updated_time, j.remark
         from mining_training_job j
         left join mining_training_algorithm a on a.id = j.algorithm_id
+        left join mining_dataset d on d.id = j.dataset_id
+        left join mining_dataset_version dv on dv.id = j.dataset_version_id
     </sql>
 
     <select id="selectMiningTrainingJobList" parameterType="MiningTrainingJob" resultMap="MiningTrainingJobResult">
@@ -79,6 +90,11 @@
             <if test="taskId != null">task_id,</if>
             status, stage, progress,
             <if test="paramsJson != null and paramsJson != ''">params_json,</if>
+            <if test="cpuLimit != null">cpu_limit,</if>
+            <if test="memoryLimit != null and memoryLimit != ''">memory_limit,</if>
+            <if test="gpuCount != null">gpu_count,</if>
+            <if test="gpuDeviceIds != null and gpuDeviceIds != ''">gpu_device_ids,</if>
+            <if test="timeoutMinutes != null">timeout_minutes,</if>
             <if test="createBy != null and createBy != ''">created_by,</if>
             created_time,
             <if test="remark != null and remark != ''">remark,</if>
@@ -88,6 +104,11 @@
             <if test="taskId != null">#{taskId},</if>
             #{status}, #{stage}, #{progress},
             <if test="paramsJson != null and paramsJson != ''">cast(#{paramsJson} as jsonb),</if>
+            <if test="cpuLimit != null">#{cpuLimit},</if>
+            <if test="memoryLimit != null and memoryLimit != ''">#{memoryLimit},</if>
+            <if test="gpuCount != null">#{gpuCount},</if>
+            <if test="gpuDeviceIds != null and gpuDeviceIds != ''">#{gpuDeviceIds},</if>
+            <if test="timeoutMinutes != null">#{timeoutMinutes},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             current_timestamp,
             <if test="remark != null and remark != ''">#{remark},</if>
@@ -107,6 +128,11 @@
             <if test="stage != null and stage != ''">stage = #{stage},</if>
             <if test="progress != null">progress = #{progress},</if>
             <if test="paramsJson != null and paramsJson != ''">params_json = cast(#{paramsJson} as jsonb),</if>
+            <if test="cpuLimit != null">cpu_limit = #{cpuLimit},</if>
+            <if test="memoryLimit != null">memory_limit = #{memoryLimit},</if>
+            <if test="gpuCount != null">gpu_count = #{gpuCount},</if>
+            <if test="gpuDeviceIds != null">gpu_device_ids = #{gpuDeviceIds},</if>
+            <if test="timeoutMinutes != null">timeout_minutes = #{timeoutMinutes},</if>
             <if test="metricsJson != null and metricsJson != ''">metrics_json = cast(#{metricsJson} as jsonb),</if>
             <if test="artifactFileId != null">artifact_file_id = #{artifactFileId},</if>
             <if test="modelFileId != null">model_file_id = #{modelFileId},</if>

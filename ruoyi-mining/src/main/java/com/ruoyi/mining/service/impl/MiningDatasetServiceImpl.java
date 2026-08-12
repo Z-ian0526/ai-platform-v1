@@ -387,9 +387,18 @@ public class MiningDatasetServiceImpl implements IMiningDatasetService
     @Override
     public void updateCurrentVersion(Long datasetId, Long versionId, String updateBy)
     {
+        MiningDatasetVersion version = miningDatasetVersionMapper.selectMiningDatasetVersionById(versionId);
         MiningDataset dataset = new MiningDataset();
         dataset.setId(datasetId);
         dataset.setCurrentVersionId(versionId);
+        if (version != null && "TEST".equals(version.getSubsetType()))
+        {
+            dataset.setCurrentTestVersionId(versionId);
+        }
+        else
+        {
+            dataset.setCurrentTrainVersionId(versionId);
+        }
         dataset.setUpdateBy(updateBy);
         miningDatasetMapper.updateMiningDataset(dataset);
     }

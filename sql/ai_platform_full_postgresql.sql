@@ -1029,6 +1029,8 @@ create table if not exists mining_dataset (
     owner varchar(64),
     status varchar(32) not null default 'DISABLED',
     current_version_id bigint,
+    current_train_version_id bigint,
+    current_test_version_id bigint,
     call_config jsonb,
     tags varchar(512),
     description varchar(1000),
@@ -1044,6 +1046,8 @@ create index if not exists idx_mining_dataset_scene on mining_dataset (scene_cod
 create index if not exists idx_mining_dataset_status on mining_dataset (status);
 create index if not exists idx_mining_dataset_data_type on mining_dataset (data_type);
 create index if not exists idx_mining_dataset_task_scene on mining_dataset (task_scene);
+create index if not exists idx_mining_dataset_current_train_version on mining_dataset (current_train_version_id);
+create index if not exists idx_mining_dataset_current_test_version on mining_dataset (current_test_version_id);
 
 create table if not exists mining_dataset_version (
     id bigserial primary key,
@@ -1614,6 +1618,8 @@ alter table if exists mining_dataset
     add column if not exists owner varchar(64),
     add column if not exists status varchar(32) default 'DISABLED',
     add column if not exists current_version_id bigint,
+    add column if not exists current_train_version_id bigint,
+    add column if not exists current_test_version_id bigint,
     add column if not exists call_config jsonb,
     add column if not exists tags varchar(512),
     add column if not exists description varchar(1000),
@@ -1639,6 +1645,12 @@ create index if not exists idx_mining_dataset_data_type
 
 create index if not exists idx_mining_dataset_task_scene
     on mining_dataset (task_scene);
+
+create index if not exists idx_mining_dataset_current_train_version
+    on mining_dataset (current_train_version_id);
+
+create index if not exists idx_mining_dataset_current_test_version
+    on mining_dataset (current_test_version_id);
 
 create index if not exists idx_mining_dataset_custom_scene
     on mining_dataset (dataset_scene_id);
@@ -1675,6 +1687,20 @@ from mining_dataset_version v
 where v.dataset_id = d.id
   and v.version_no = 'v1.0'
   and d.current_version_id is null;
+
+update mining_dataset d
+set current_train_version_id = v.id
+from mining_dataset_version v
+where v.id = d.current_version_id
+  and v.subset_type = 'TRAIN'
+  and d.current_train_version_id is null;
+
+update mining_dataset d
+set current_test_version_id = v.id
+from mining_dataset_version v
+where v.id = d.current_version_id
+  and v.subset_type = 'TEST'
+  and d.current_test_version_id is null;
 
 update sys_menu
 set menu_name = '妤傛宸濋柌蹇旀殶閹诡噣娉︾粻锛勬倞',
@@ -2317,6 +2343,7 @@ create table if not exists mining_dataset_version_file_tree (
 
 create index if not exists idx_filetree_version on mining_dataset_version_file_tree (version_id);
 create index if not exists idx_filetree_parent on mining_dataset_version_file_tree (parent_id);
+create index if not exists idx_filetree_version_parent_sort on mining_dataset_version_file_tree (version_id, parent_id, sort_order, id);
 create index if not exists idx_filetree_ext on mining_dataset_version_file_tree (file_ext);
 
 grant select, insert, update, delete on table mining_dataset_version_file_tree to ry;
@@ -2685,6 +2712,7 @@ create table if not exists mining_training_algorithm (
     id bigserial primary key,
     algorithm_name varchar(128) not null,
     algorithm_code varchar(64) not null unique,
+    dataset_scene_id bigint not null,
     algorithm_type varchar(64),
     dataset_type varchar(64),
     framework varchar(64),
@@ -2703,11 +2731,13 @@ create table if not exists mining_training_algorithm (
     updated_by varchar(64),
     updated_time timestamp without time zone,
     remark varchar(500),
-    constraint fk_mining_training_algorithm_file foreign key (package_file_id) references mining_file_record (id)
+    constraint fk_mining_training_algorithm_file foreign key (package_file_id) references mining_file_record (id),
+    constraint fk_mining_training_algorithm_specialty foreign key (dataset_scene_id) references resource_category_standard (id)
 );
 
 create index if not exists idx_mining_training_algorithm_status on mining_training_algorithm (status);
 create index if not exists idx_mining_training_algorithm_type on mining_training_algorithm (algorithm_type, dataset_type);
+create index if not exists idx_mining_training_algorithm_dataset_scene on mining_training_algorithm (dataset_scene_id);
 
 create table if not exists mining_training_job (
     id bigserial primary key,
@@ -2720,6 +2750,11 @@ create table if not exists mining_training_job (
     stage varchar(64),
     progress integer not null default 0,
     params_json jsonb,
+    cpu_limit numeric(6,2),
+    memory_limit varchar(32),
+    gpu_count int not null default 0,
+    gpu_device_ids varchar(200),
+    timeout_minutes int not null default 720,
     metrics_json jsonb,
     artifact_file_id bigint,
     model_file_id bigint,
@@ -2751,6 +2786,19 @@ create table if not exists mining_training_job (
 create index if not exists idx_mining_training_job_algorithm on mining_training_job (algorithm_id);
 create index if not exists idx_mining_training_job_status on mining_training_job (status, created_time desc);
 create index if not exists idx_mining_training_job_task on mining_training_job (task_id);
+
+alter table if exists mining_training_job
+    add column if not exists cpu_limit numeric(6,2),
+    add column if not exists memory_limit varchar(32),
+    add column if not exists gpu_count int not null default 0,
+    add column if not exists gpu_device_ids varchar(200),
+    add column if not exists timeout_minutes int not null default 720;
+
+comment on column mining_training_job.cpu_limit is 'Training Docker CPU limit, maps to docker run --cpus';
+comment on column mining_training_job.memory_limit is 'Training Docker memory limit, maps to docker run --memory';
+comment on column mining_training_job.gpu_count is 'Training GPU count';
+comment on column mining_training_job.gpu_device_ids is 'Comma-separated NVIDIA/Docker GPU device indexes';
+comment on column mining_training_job.timeout_minutes is 'Training container max runtime in minutes';
 
 grant select, insert, update, delete
 on table mining_training_algorithm, mining_training_job

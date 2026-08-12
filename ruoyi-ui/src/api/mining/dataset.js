@@ -36,11 +36,11 @@ export function getDatasetPreview(datasetId) {
   return request({ url: '/mining/dataset/' + datasetId + '/preview', method: 'get' })
 }
 
-export function listDatasetVersions(datasetId, includeDeleted) {
+export function listDatasetVersions(datasetId, includeDeleted, subsetType) {
   return request({
     url: '/mining/dataset/' + datasetId + '/versions',
     method: 'get',
-    params: { includeDeleted }
+    params: { includeDeleted, subsetType }
   })
 }
 
@@ -83,10 +83,11 @@ export function previewDatasetV2(datasetId, versionId) {
   })
 }
 
-export function getVersionFileTree(datasetId, versionId) {
+export function getVersionFileTree(datasetId, versionId, params) {
   return request({
     url: '/mining/dataset/' + datasetId + '/versions/' + versionId + '/files',
-    method: 'get'
+    method: 'get',
+    params
   })
 }
 

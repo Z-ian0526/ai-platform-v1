@@ -34,6 +34,34 @@
         select * from mining_dataset_version_file_tree where id = #{id}
     </select>
 
+    <select id="selectChildren" resultMap="FileTreeResult">
+        select * from mining_dataset_version_file_tree
+        where version_id = #{versionId}
+        <choose>
+            <when test="parentId != null">and parent_id = #{parentId}</when>
+            <otherwise>and parent_id is null</otherwise>
+        </choose>
+        order by sort_order, id
+        limit #{pageSize} offset #{offset}
+    </select>
+
+    <select id="countChildren" resultType="int">
+        select count(1) from mining_dataset_version_file_tree
+        where version_id = #{versionId}
+        <choose>
+            <when test="parentId != null">and parent_id = #{parentId}</when>
+            <otherwise>and parent_id is null</otherwise>
+        </choose>
+    </select>
+
+    <select id="selectExtensionStats" resultType="map">
+        select coalesce(nullif(file_ext, ''), 'unknown') as file_ext, count(1) as file_count
+        from mining_dataset_version_file_tree
+        where version_id = #{versionId} and entry_type = 'FILE'
+        group by coalesce(nullif(file_ext, ''), 'unknown')
+        order by count(1) desc
+    </select>
+
     <insert id="batchInsert" useGeneratedKeys="true" keyProperty="id">
         insert into mining_dataset_version_file_tree
             (version_id, parent_id, entry_name, entry_path, entry_type,

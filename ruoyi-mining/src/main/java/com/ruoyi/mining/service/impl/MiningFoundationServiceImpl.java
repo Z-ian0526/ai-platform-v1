@@ -6,10 +6,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.mining.constants.MiningConstants;
 import com.ruoyi.mining.domain.vo.MiningHomeSummaryVo;
+import com.ruoyi.mining.domain.vo.MiningResourceSpecialtyStatsVo;
 import com.ruoyi.mining.domain.vo.MiningResourceTrendVo;
 import com.ruoyi.mining.domain.vo.MiningSceneCardVo;
 import com.ruoyi.mining.mapper.MiningAgentMapper;
@@ -48,6 +50,7 @@ public class MiningFoundationServiceImpl implements IMiningFoundationService
         summary.setModelCount(modelCount);
         summary.setTrainingAlgorithmCount(trainingAlgorithmCount);
         summary.setResourceTrend(selectResourceTrend(datasetCount, modelCount, trainingAlgorithmCount));
+        summary.setResourceSpecialtyStats(selectResourceSpecialtyStats());
 
         summary.setSceneCards(selectSceneCards());
         return summary;
@@ -101,6 +104,62 @@ public class MiningFoundationServiceImpl implements IMiningFoundationService
         trend.setModelCounts(modelCounts);
         trend.setTrainingAlgorithmCounts(trainingAlgorithmCounts);
         return trend;
+    }
+
+    private MiningResourceSpecialtyStatsVo selectResourceSpecialtyStats()
+    {
+        MiningResourceSpecialtyStatsVo stats = new MiningResourceSpecialtyStatsVo();
+        List<Long> specialtyIds = new ArrayList<>();
+        List<String> specialtyNames = new ArrayList<>();
+        List<Long> datasetCounts = new ArrayList<>();
+        List<Long> modelCounts = new ArrayList<>();
+        List<Long> trainingAlgorithmCounts = new ArrayList<>();
+
+        List<Map<String, Object>> rows;
+        try
+        {
+            rows = miningAgentMapper.selectResourceSpecialtyStats();
+        }
+        catch (Exception ignored)
+        {
+            rows = new ArrayList<>();
+        }
+
+        for (Map<String, Object> row : rows)
+        {
+            specialtyIds.add(toLong(row.get("specialtyId")));
+            specialtyNames.add(String.valueOf(row.get("specialtyName")));
+            datasetCounts.add(toLong(row.get("datasetCount")));
+            modelCounts.add(toLong(row.get("modelCount")));
+            trainingAlgorithmCounts.add(toLong(row.get("trainingAlgorithmCount")));
+        }
+
+        stats.setSpecialtyIds(specialtyIds);
+        stats.setSpecialtyNames(specialtyNames);
+        stats.setDatasetCounts(datasetCounts);
+        stats.setModelCounts(modelCounts);
+        stats.setTrainingAlgorithmCounts(trainingAlgorithmCounts);
+        return stats;
+    }
+
+    private Long toLong(Object value)
+    {
+        if (value instanceof Number)
+        {
+            return ((Number) value).longValue();
+        }
+        if (value == null)
+        {
+            return 0L;
+        }
+        try
+        {
+            return Long.parseLong(String.valueOf(value));
+        }
+        catch (Exception ignored)
+        {
+            return 0L;
+        }
     }
 
     private List<Long> simulatedWeekSeries(Long currentValue, Long minimumEndValue, long[] offsets)

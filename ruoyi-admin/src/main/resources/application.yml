@@ -100,7 +100,7 @@ token:
   # 令牌密钥
   secret: abcdefghijklmnopqrstuvwxyz
   # 令牌有效期（默认30分钟）
-  expireTime: 30
+  expireTime: 480
 
 # MyBatis配置
 mybatis:
@@ -166,6 +166,16 @@ platform:
     health-check-timeout-seconds: 120
 
 mining:
+  training:
+    defaults:
+      batch: ${MINING_TRAINING_DEFAULT_BATCH:4}
+      workers: ${MINING_TRAINING_DEFAULT_WORKERS:0}
+      max-batch: ${MINING_TRAINING_MAX_BATCH:8}
+      max-workers: ${MINING_TRAINING_MAX_WORKERS:0}
+    container:
+      shm-size: ${MINING_TRAINING_SHM_SIZE:4g}
+      default-memory: ${MINING_TRAINING_DEFAULT_MEMORY:8g}
+      min-memory: ${MINING_TRAINING_MIN_MEMORY:4g}
   deploy:
     mode: docker
     docker:

@@ -76,6 +76,9 @@
             <h4><i class="el-icon-folder-opened"></i> 文件结构</h4>
             <div class="panel-actions">
               <span class="file-count">{{ fileCount }} 个文件</span>
+              <el-tag v-if="fileTreeLimited" size="mini" type="warning">
+                仅展示前 {{ returnedFileTreeNodes }} 个节点
+              </el-tag>
               <el-button
                 type="text"
                 size="mini"
@@ -91,7 +94,8 @@
             node-key="id"
             :expand-on-click-node="false"
             highlight-current
-            default-expand-all
+            lazy
+            :load="loadTreeNode"
             @node-click="handleNodeClick"
           >
             <span
@@ -295,6 +299,7 @@ import {
   listDatasetVersions,
   previewDatasetV2,
   previewVersionFile,
+  getVersionFileTree,
   rebuildDatasetPreview,
   getVersionFileBlob,
   getVersionDownloadUrl,
@@ -317,7 +322,10 @@ export default {
       rebuilding: false,
       fileTree: [],
       treeData: [],
+      fileNodeMap: {},
       fileCount: 0,
+      fileTreeLimited: false,
+      returnedFileTreeNodes: 0,
       extensionStats: {},
       samples: {},
       typePieChart: null,
@@ -336,7 +344,8 @@ export default {
       singleFileTreeId: null,
       treeProps: {
         children: 'children',
-        label: 'label'
+        label: 'label',
+        isLeaf: 'leaf'
       }
     }
   },
@@ -429,7 +438,7 @@ export default {
         const dsRes = await getDataset(this.datasetId)
         this.dataset = dsRes.data || {}
 
-        const verRes = await listDatasetVersions(this.datasetId)
+        const verRes = await listDatasetVersions(this.datasetId, false, this.versionSubsetParam())
         this.versions = this.normalizeVersions(verRes.data || [])
         if (!this.versionId && this.filteredVersions.length) {
           this.versionId = this.filteredVersions[0].id
@@ -461,10 +470,11 @@ export default {
         const data = res.data || {}
         this.fileTree = data.fileTree || []
         this.fileCount = data.fileCount || 0
+        this.fileTreeLimited = !!data.fileTreeLimited
+        this.returnedFileTreeNodes = data.returnedFileTreeNodes || this.fileTree.length
         this.extensionStats = data.extensionStats || {}
         this.samples = data.samples || {}
         this.treeData = this.buildTreeData(this.fileTree)
-        await this.loadImagePreviews()
         this.$nextTick(this.renderTypePieChart)
       } catch (e) {
         console.error('加载预览失败', e)
@@ -475,7 +485,10 @@ export default {
       this.singleFileTreeId = null
       this.fileTree = []
       this.treeData = []
+      this.fileNodeMap = {}
       this.fileCount = 0
+      this.fileTreeLimited = false
+      this.returnedFileTreeNodes = 0
       this.extensionStats = {}
       this.samples = {}
       this.clearImagePreviewUrls()
@@ -486,10 +499,10 @@ export default {
     },
     buildTreeData(flatList) {
       if (!flatList || !flatList.length) return []
-      const map = {}
-      const roots = []
-      flatList.forEach(node => {
-        map[node.id] = {
+      return flatList.map(node => this.toTreeNode(node))
+    },
+    toTreeNode(node) {
+      const item = {
           id: node.id,
           label: node.entryName,
           entryType: node.entryType,
@@ -498,33 +511,50 @@ export default {
           entryPath: node.entryPath,
           objectKey: node.objectKey,
           available: node.available,
+          leaf: node.entryType !== 'DIR',
           children: []
-        }
+      }
+      this.$set(this.fileNodeMap, item.id, item)
+      return item
+    },
+    loadTreeNode(node, resolve) {
+      if (node.level === 0) {
+        resolve(this.treeData)
+        return
+      }
+      const data = node.data || {}
+      if (!data.id || data.entryType !== 'DIR') {
+        resolve([])
+        return
+      }
+      getVersionFileTree(this.datasetId, this.versionId, {
+        parentId: data.id,
+        pageNum: 1,
+        pageSize: 200
+      }).then(res => {
+        const payload = res.data || {}
+        resolve((payload.rows || []).map(item => this.toTreeNode(item)))
+      }).catch(() => {
+        this.$message.warning('加载目录失败')
+        resolve([])
       })
-      flatList.forEach(node => {
-        const item = map[node.id]
-        if (node.parentId && map[node.parentId]) {
-          map[node.parentId].children.push(item)
-        } else {
-          roots.push(item)
-        }
-      })
-      return roots
     },
     switchVersion(versionId) {
       this.versionId = versionId
       this.resetPreviewState()
       this.loadPreview()
     },
-    switchSubsetFilter() {
-      const currentVisible = this.filteredVersions.some(item => Number(item.id) === Number(this.versionId))
-      if (!currentVisible) {
-        this.versionId = this.filteredVersions.length ? this.filteredVersions[0].id : null
-      }
+    async switchSubsetFilter() {
+      const verRes = await listDatasetVersions(this.datasetId, false, this.versionSubsetParam())
+      this.versions = this.normalizeVersions(verRes.data || [])
+      this.versionId = this.filteredVersions.length ? this.filteredVersions[0].id : null
       this.resetPreviewState()
       if (this.versionId) {
         this.loadPreview()
       }
+    },
+    versionSubsetParam() {
+      return this.subsetFilter === 'ALL' ? undefined : this.subsetFilter
     },
     async switchDataset(datasetId) {
       if (Number(this.$route.params.id) === Number(datasetId)) return
@@ -777,7 +807,9 @@ export default {
       if (!id) return
       // 从文件树中查找文件名
       const node = this.findFileTreeNode(this.fileTree, id)
-      const filename = node ? (node.entryName || 'download') : 'download'
+      const filename = node
+        ? (node.entryName || 'download')
+        : ((this.singlePreview && this.singlePreview.entryName) || 'download')
       this.downloadByBlob(
         getVersionFileDownloadUrl(this.datasetId, this.versionId, id),
         filename
@@ -808,6 +840,7 @@ export default {
 
     // 在文件树查找节点
     findFileTreeNode(nodes, fileTreeId) {
+      if (this.fileNodeMap && this.fileNodeMap[fileTreeId]) return this.fileNodeMap[fileTreeId]
       if (!nodes) return null
       for (const node of nodes) {
         if (node.id === fileTreeId) return node

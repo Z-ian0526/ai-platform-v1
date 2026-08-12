@@ -9,6 +9,8 @@ public class MiningTrainingAlgorithm extends BaseEntity
     private Long id;
     private String algorithmName;
     private String algorithmCode;
+    private Long datasetSceneId;
+    private String datasetSceneName;
     private String algorithmType;
     private String datasetType;
     private String framework;
@@ -29,6 +31,10 @@ public class MiningTrainingAlgorithm extends BaseEntity
     public void setAlgorithmName(String algorithmName) { this.algorithmName = algorithmName; }
     public String getAlgorithmCode() { return algorithmCode; }
     public void setAlgorithmCode(String algorithmCode) { this.algorithmCode = algorithmCode; }
+    public Long getDatasetSceneId() { return datasetSceneId; }
+    public void setDatasetSceneId(Long datasetSceneId) { this.datasetSceneId = datasetSceneId; }
+    public String getDatasetSceneName() { return datasetSceneName; }
+    public void setDatasetSceneName(String datasetSceneName) { this.datasetSceneName = datasetSceneName; }
     public String getAlgorithmType() { return algorithmType; }
     public void setAlgorithmType(String algorithmType) { this.algorithmType = algorithmType; }
     public String getDatasetType() { return datasetType; }

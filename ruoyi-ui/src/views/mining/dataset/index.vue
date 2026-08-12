@@ -115,7 +115,14 @@
               <div class="version-toolbar">
                 <div class="version-title">
                   <strong>版本记录</strong>
-                  <span>当前版本：{{ scope.row.currentVersionNo || '-' }}</span>
+                  <el-radio-group
+                    v-model="scope.row.versionSubsetFilter"
+                    size="mini"
+                    @change="handleVersionSubsetChange(scope.row)"
+                  >
+                    <el-radio-button label="TRAIN">训练集</el-radio-button>
+                    <el-radio-button label="TEST">测试集</el-radio-button>
+                  </el-radio-group>
                 </div>
                 <div class="version-actions">
                   <el-button
@@ -143,7 +150,7 @@
               </div>
               <el-table
                 v-loading="scope.row.versionLoading"
-                :data="scope.row.versions || []"
+                :data="filteredRowVersions(scope.row)"
                 size="mini"
                 border
                 class="version-table"
@@ -153,7 +160,7 @@
                   <template slot-scope="versionScope">
                     <el-tag
                       size="mini"
-                      :type="versionScope.row.id === scope.row.currentVersionId ? 'success' : 'info'"
+                      :type="isCurrentSubsetVersion(scope.row, versionScope.row) ? 'success' : 'info'"
                     >
                       {{ versionScope.row.versionNo }}
                     </el-tag>
@@ -163,6 +170,13 @@
                 <el-table-column label="文件大小" width="110">
                   <template slot-scope="versionScope">
                     {{ formatFileSize(versionScope.row.fileSize) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="用途" width="90">
+                  <template slot-scope="versionScope">
+                    <el-tag size="mini" :type="subsetTypeTagType(versionScope.row.subsetType)">
+                      {{ subsetTypeName(versionScope.row.subsetType) }}
+                    </el-tag>
                   </template>
                 </el-table-column>
                 <el-table-column label="上传人" prop="createdBy" width="100" />
@@ -182,13 +196,13 @@
                       预览
                     </el-button>
                     <el-button
-                      v-if="archiveView !== 'archived' && versionScope.row.id !== scope.row.currentVersionId"
+                      v-if="archiveView !== 'archived' && !isCurrentSubsetVersion(scope.row, versionScope.row)"
                       type="text"
                       icon="el-icon-check"
                       v-hasPermi="['mining:dataset:edit']"
                       @click="setCurrentVersion(scope.row, versionScope.row)"
                     >
-                      设为当前
+                      设为当前{{ subsetTypeName(versionScope.row.subsetType) }}
                     </el-button>
                   </template>
                 </el-table-column>
@@ -212,7 +226,12 @@
         <el-table-column label="类别" prop="dataType" width="120">
           <template slot-scope="scope">{{ dataTypeName(scope.row.dataType) }}</template>
         </el-table-column>
-        <el-table-column label="当前版本" prop="currentVersionNo" width="110" />
+        <el-table-column label="当前训练集" prop="currentTrainVersionNo" width="110">
+          <template slot-scope="scope">{{ scope.row.currentTrainVersionNo || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="当前测试集" prop="currentTestVersionNo" width="110">
+          <template slot-scope="scope">{{ scope.row.currentTestVersionNo || '-' }}</template>
+        </el-table-column>
         <el-table-column label="状态" prop="status" width="130">
           <template slot-scope="scope">
             <el-tag size="mini" :type="statusType(scope.row.status)">
@@ -300,6 +319,12 @@
           </el-select>
           <div class="type-hint">选择文件后自动识别，可在提交前修改。</div>
         </el-form-item>
+        <el-form-item label="用途" prop="subsetType">
+          <el-radio-group v-model="uploadForm.subsetType">
+            <el-radio-button label="TRAIN">训练集</el-radio-button>
+            <el-radio-button label="TEST">测试集</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
         <el-form-item label="说明">
           <el-input v-model="uploadForm.description" type="textarea" :rows="3" placeholder="请输入数据集说明" />
         </el-form-item>
@@ -341,6 +366,12 @@
         </el-form-item>
         <el-form-item label="版本号" prop="versionNo">
           <el-input v-model="versionForm.versionNo" placeholder="例如 v1.1" />
+        </el-form-item>
+        <el-form-item label="用途" prop="subsetType">
+          <el-radio-group v-model="versionForm.subsetType">
+            <el-radio-button label="TRAIN">训练集</el-radio-button>
+            <el-radio-button label="TEST">测试集</el-radio-button>
+          </el-radio-group>
         </el-form-item>
         <el-form-item label="版本说明">
           <el-input v-model="versionForm.remark" type="textarea" :rows="3" placeholder="请输入本次版本说明" />
@@ -421,7 +452,7 @@ export default {
       uploadDialogVisible: false,
       uploading: false,
       fileList: [],
-      uploadForm: { datasetName: '', datasetSceneId: undefined, taskScene: '', dataType: '', description: '', file: null },
+      uploadForm: { datasetName: '', datasetSceneId: undefined, taskScene: '', dataType: '', subsetType: 'TRAIN', description: '', file: null },
       detectedDataType: '',
       uploadRules: {
         datasetName: [{ required: true, message: '请输入数据集名称', trigger: 'blur' }],
@@ -434,7 +465,7 @@ export default {
       versionUploading: false,
       activeDataset: null,
       versionFileList: [],
-      versionForm: { versionNo: '', remark: '', file: null },
+      versionForm: { versionNo: '', subsetType: 'TRAIN', remark: '', file: null },
       versionRules: {
         versionNo: [{ required: true, message: '请输入版本号', trigger: 'blur' }],
         file: [{ required: true, message: '请选择版本文件', trigger: 'change' }]
@@ -478,7 +509,8 @@ export default {
         item.id,
         {
           versions: item.versions || [],
-          versionLoading: item.versionLoading || false
+          versionLoading: item.versionLoading || false,
+          versionSubsetFilter: item.versionSubsetFilter || 'TRAIN'
         }
       ]))
       const params = {
@@ -490,7 +522,9 @@ export default {
         this.allDatasetList = rows.map(item => ({
           ...item,
           versions: versionStateMap.has(item.id) ? versionStateMap.get(item.id).versions : [],
-          versionLoading: versionStateMap.has(item.id) ? versionStateMap.get(item.id).versionLoading : false
+          versionLoading: versionStateMap.has(item.id) ? versionStateMap.get(item.id).versionLoading : false,
+          versionSubsetFilter: versionStateMap.has(item.id)
+            ? versionStateMap.get(item.id).versionSubsetFilter : 'TRAIN'
         }))
       }).finally(() => { this.loading = false })
     },
@@ -514,6 +548,7 @@ export default {
         datasetSceneId: firstSpecialty ? firstSpecialty.value : undefined,
         taskScene: '',
         dataType: '',
+        subsetType: 'TRAIN',
         description: '',
         file: null
       }
@@ -559,6 +594,7 @@ export default {
             datasetSceneId: this.uploadForm.datasetSceneId,
             taskScene: this.uploadForm.taskScene,
             dataType: this.uploadForm.dataType,
+            subsetType: this.uploadForm.subsetType,
             dataTypeSource: this.uploadForm.dataType === this.detectedDataType && this.isValidDataType(this.detectedDataType) ? 'AUTO' : 'MANUAL',
             storageLocation: String(record.id || ''),
             owner: this.$store && this.$store.getters ? this.$store.getters.name : '',
@@ -592,13 +628,23 @@ export default {
       this.loadVersions(row)
     },
     loadVersions(row) {
+      if (!row.versionSubsetFilter) {
+        this.$set(row, 'versionSubsetFilter', 'TRAIN')
+      }
       this.$set(row, 'versionLoading', true)
-      return listDatasetVersions(row.id).then(res => {
+      return listDatasetVersions(row.id, false, row.versionSubsetFilter).then(res => {
         this.$set(row, 'versions', res.data || [])
       }).finally(() => {
         this.$set(row, 'versionLoading', false)
         this.refreshTableLayout()
       })
+    },
+    handleVersionSubsetChange(row) {
+      this.loadVersions(row)
+    },
+    filteredRowVersions(row) {
+      const subsetType = row.versionSubsetFilter || 'TRAIN'
+      return (row.versions || []).filter(item => (item.subsetType || 'TRAIN') === subsetType)
     },
     refreshTableLayout() {
       this.$nextTick(() => {
@@ -611,7 +657,12 @@ export default {
       this.activeDataset = row
       this.versionFileList = []
       getNextDatasetVersionNo(row.id).then(res => {
-        this.versionForm = { versionNo: res.data || '', remark: '', file: null }
+        this.versionForm = {
+          versionNo: res.data || '',
+          subsetType: row.versionSubsetFilter || 'TRAIN',
+          remark: '',
+          file: null
+        }
         this.versionDialogVisible = true
         this.$nextTick(() => {
           if (this.$refs.versionForm) this.$refs.versionForm.clearValidate()
@@ -694,7 +745,9 @@ export default {
         const formData = new FormData()
         formData.append('file', this.versionForm.file)
         formData.append('versionNo', this.versionForm.versionNo)
+        formData.append('subsetType', this.versionForm.subsetType)
         formData.append('remark', this.versionForm.remark || '')
+        const subsetType = this.versionForm.subsetType
         this.versionUploading = true
         uploadDatasetVersion(this.activeDataset.id, formData).then(() => {
           const datasetId = this.activeDataset.id
@@ -703,7 +756,10 @@ export default {
           this.expandedDatasetIds = [datasetId]
           return this.getList().then(() => {
             const freshDataset = this.allDatasetList.find(item => item.id === datasetId)
-            if (freshDataset) return this.loadVersions(freshDataset)
+            if (freshDataset) {
+              this.$set(freshDataset, 'versionSubsetFilter', subsetType)
+              return this.loadVersions(freshDataset)
+            }
           })
         }).finally(() => { this.versionUploading = false })
       })
@@ -712,8 +768,27 @@ export default {
       setCurrentDatasetVersion(dataset.id, version.id).then(() => {
         dataset.currentVersionId = version.id
         dataset.currentVersionNo = version.versionNo
+        if (version.subsetType === 'TEST') {
+          dataset.currentTestVersionId = version.id
+          dataset.currentTestVersionNo = version.versionNo
+        } else {
+          dataset.currentTrainVersionId = version.id
+          dataset.currentTrainVersionNo = version.versionNo
+        }
         this.$message.success('当前版本已切换')
       })
+    },
+    isCurrentSubsetVersion(dataset, version) {
+      if (!dataset || !version) return false
+      return version.subsetType === 'TEST'
+        ? Number(version.id) === Number(dataset.currentTestVersionId)
+        : Number(version.id) === Number(dataset.currentTrainVersionId)
+    },
+    subsetTypeName(subsetType) {
+      return subsetType === 'TEST' ? '测试集' : '训练集'
+    },
+    subsetTypeTagType(subsetType) {
+      return subsetType === 'TEST' ? 'warning' : 'success'
     },
     handleDeleteDataset(row) {
       this.$confirm("确认归档数据集 " + row.datasetName + " 吗？历史版本和文件不会删除。", "提示", {
@@ -771,14 +846,17 @@ export default {
     // ======== v2 新增方法 ========
 
     openPreview(dataset, version) {
-      const versionId = version ? version.id : dataset.currentVersionId
+      const versionId = version ? version.id
+        : (dataset.currentTrainVersionId || dataset.currentTestVersionId || dataset.currentVersionId)
       if (!versionId) {
         this.$message.warning('该数据集没有当前版本，请先上传版本')
         return
       }
+      const subsetType = version ? (version.subsetType || 'TRAIN')
+        : (dataset.currentTrainVersionId ? 'TRAIN' : (dataset.currentTestVersionId ? 'TEST' : undefined))
       this.$router.push({
         path: '/mining/dataset/' + dataset.id + '/preview',
-        query: { versionId }
+        query: subsetType ? { versionId, subsetType } : { versionId }
       })
     },
 
