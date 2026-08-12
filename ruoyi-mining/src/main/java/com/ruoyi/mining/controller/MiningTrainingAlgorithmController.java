@@ -55,6 +55,7 @@ public class MiningTrainingAlgorithmController extends BaseController
     @PostMapping(value = "/algorithm/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public AjaxResult upload(@RequestParam String algorithmName,
             @RequestParam(required = false) String algorithmCode,
+            @RequestParam Long datasetSceneId,
             @RequestParam(required = false) String algorithmType,
             @RequestParam(required = false) String datasetType,
             @RequestParam(required = false) String framework,
@@ -64,7 +65,7 @@ public class MiningTrainingAlgorithmController extends BaseController
             @RequestParam(required = false) String description,
             @RequestParam("file") MultipartFile file)
     {
-        return success(algorithmService.uploadAlgorithm(algorithmName, algorithmCode, algorithmType,
+        return success(algorithmService.uploadAlgorithm(algorithmName, algorithmCode, datasetSceneId, algorithmType,
                 datasetType, framework, versionNo, entrypoint, defaultParamsJson, description, file, getUsername()));
     }
 

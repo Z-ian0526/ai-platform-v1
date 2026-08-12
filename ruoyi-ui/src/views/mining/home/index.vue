@@ -10,56 +10,26 @@
           统一管理矿产数据集、模型包与场景应用，支撑 AI 找矿、采矿监测、页岩气预警等业务场景。
         </p>
       </div>
-
-      <div class="hero-side">
-        <div class="hero-side-header">
-          <div>
-            <div class="hero-side-title">资源实时更新</div>
-            <div class="hero-side-desc">
-              展示上周一至周日资源累计变化，每周一自动刷新。
-            </div>
-          </div>
-        </div>
-
-        <div ref="resourceChart" class="resource-chart"></div>
-      </div>
     </section>
 
-    <section class="content-grid">
-      <div class="content-panel agent-panel">
-        <div class="panel-head">
+    <section class="resource-specialty-section">
+      <div
+        v-for="card in resourceChartCards"
+        :key="card.key"
+        class="resource-card"
+      >
+        <div class="resource-card-head">
           <div>
-            <h2>核心智能体</h2>
-            <p>围绕矿产监管全流程，提供找矿、采矿监测、页岩气预警等智能体能力。</p>
+            <div class="resource-card-title">{{ card.title }}</div>
+            <div class="resource-card-desc">{{ card.desc }}</div>
           </div>
+          <div class="resource-card-total" :style="{ color: card.color }">{{ card.total }}</div>
         </div>
-
-        <div class="scene-list">
-          <div
-            v-for="card in summary.sceneCards"
-            :key="card.sceneCode"
-            class="scene-card"
-            @click="openScene(card)"
-          >
-            <div class="scene-icon" :class="sceneClass(card.sceneCode)" v-html="sceneIcon(card.sceneCode)"></div>
-
-            <div class="scene-info">
-              <div class="scene-title-row">
-                <div class="scene-title">{{ agentName(card) }}</div>
-                <span class="scene-badge">智能体</span>
-              </div>
-              <div class="scene-desc">{{ card.description }}</div>
-            </div>
-
-            <i class="el-icon-arrow-right scene-arrow"></i>
-          </div>
-
-          <el-empty
-            v-if="!summary.sceneCards || !summary.sceneCards.length"
-            description="暂无智能体数据"
-            :image-size="90"
-          />
-        </div>
+        <div
+          :ref="card.ref"
+          class="resource-chart"
+          :style="{ minHeight: resourceChartHeight(card.names.length) + 'px' }"
+        ></div>
       </div>
     </section>
   </div>
@@ -73,7 +43,7 @@ export default {
   name: 'MiningHome',
   data() {
     return {
-      chart: null,
+      charts: {},
       refreshTimer: null,
       summary: {
         datasetCount: 0,
@@ -85,12 +55,57 @@ export default {
           modelCounts: [],
           trainingAlgorithmCounts: []
         },
-        sceneCards: []
+        resourceSpecialtyStats: {
+          specialtyIds: [],
+          specialtyNames: [],
+          datasetCounts: [],
+          modelCounts: [],
+          trainingAlgorithmCounts: []
+        }
       }
     }
   },
+  computed: {
+    resourceChartCards() {
+      const stats = this.summary.resourceSpecialtyStats || {}
+      return [
+        {
+          key: 'dataset',
+          ref: 'datasetChart',
+          title: '高质量数据集',
+          desc: '按专业统计当前可用数据集资产。',
+          color: '#2f80ed',
+          dataKey: 'datasetCounts',
+          total: 0
+        },
+        {
+          key: 'model',
+          ref: 'modelChart',
+          title: '推理模型部署',
+          desc: '按专业统计当前推理模型资产。',
+          color: '#42b883',
+          dataKey: 'modelCounts',
+          total: 0
+        },
+        {
+          key: 'algorithm',
+          ref: 'algorithmChart',
+          title: '训练算法管理',
+          desc: '按专业统计当前训练算法包。',
+          color: '#d08b2c',
+          dataKey: 'trainingAlgorithmCounts',
+          total: 0
+        }
+      ].map(card => ({
+        ...card,
+        names: stats.specialtyNames || [],
+        values: stats[card.dataKey] || [],
+        total: this.sumCounts(stats[card.dataKey])
+      }))
+    }
+  },
   mounted() {
-    this.initChart()
+    this.$nextTick(this.initCharts)
     this.loadSummary()
     this.refreshTimer = setInterval(this.loadSummary, 10000)
     window.addEventListener('resize', this.resizeChart)
@@ -101,20 +116,14 @@ export default {
       this.refreshTimer = null
     }
     window.removeEventListener('resize', this.resizeChart)
-    if (this.chart) {
-      this.chart.dispose()
-      this.chart = null
-    }
+    Object.keys(this.charts).forEach(key => {
+      if (this.charts[key]) {
+        this.charts[key].dispose()
+      }
+    })
+    this.charts = {}
   },
   methods: {
-    navigateTo(path) {
-      const resolved = this.$router.resolve(path)
-      if (!resolved.resolved.matched || resolved.resolved.matched.length === 0) {
-        this.$message.warning('页面加载中，请稍后再试')
-        return
-      }
-      this.$router.push(path)
-    },
     loadSummary() {
       return getHomeSummary().then(res => {
         const d = res.data || {}
@@ -123,204 +132,120 @@ export default {
           modelCount: d.modelCount || 0,
           trainingAlgorithmCount: d.trainingAlgorithmCount || 0,
           resourceTrend: d.resourceTrend || {},
-          sceneCards: d.sceneCards || []
+          resourceSpecialtyStats: d.resourceSpecialtyStats || {}
         }
-        this.renderChart()
+        this.$nextTick(this.renderCharts)
       })
     },
-    initChart() {
-      if (!this.$refs.resourceChart) return
-      this.chart = echarts.init(this.$refs.resourceChart)
-      this.renderChart()
+    initCharts() {
+      this.resourceChartCards.forEach(card => {
+        const el = this.chartRef(card.ref)
+        if (el && !this.charts[card.key]) {
+          this.charts[card.key] = echarts.init(el)
+        }
+      })
+      this.renderCharts()
+    },
+    chartRef(ref) {
+      const value = this.$refs[ref]
+      return Array.isArray(value) ? value[0] : value
     },
     resizeChart() {
-      if (this.chart) {
-        this.chart.resize()
-      }
+      Object.keys(this.charts).forEach(key => {
+        if (this.charts[key]) {
+          this.charts[key].resize()
+        }
+      })
     },
-    renderChart() {
-      if (!this.chart) return
-      const trend = this.summary.resourceTrend || {}
-      const dates = trend.dates || []
-      const datasetCounts = trend.datasetCounts || []
-      const modelCounts = trend.modelCounts || []
-      const trainingAlgorithmCounts = trend.trainingAlgorithmCounts || []
-      const maxValue = Math.max.apply(null, datasetCounts.concat(modelCounts, trainingAlgorithmCounts, [1]))
-      const barWidth = dates.length <= 2 ? 14 : 8
-      const barGapRatio = 0.45
-      const barStep = barWidth * (1 + barGapRatio)
-      const colors = {
-        dataset: '#2f80ed',
-        model: '#42b883',
-        algorithm: '#d08b2c'
-      }
-      const isDemoWeek = dates.length === 7 && dates[0] === '08-03' && dates[6] === '08-09'
-
-      this.chart.setOption({
-        color: [colors.dataset, colors.model, colors.algorithm],
-        legend: {
-          bottom: 0,
-          left: 'center',
-          itemWidth: 10,
-          itemHeight: 10,
-          selectedMode: false,
-          textStyle: { color: '#5f6b7a', fontSize: 11 },
-          data: ['高价值数据集管理', '模型管理', '训练算法管理'],
-          formatter(name) {
-            const map = {
-              高价值数据集管理: '数据集',
-              模型管理: '模型',
-              训练算法管理: '训练算法'
-            }
-            return map[name] || name
-          }
-        },
+    renderCharts() {
+      this.resourceChartCards.forEach(card => {
+        if (this.charts[card.key]) {
+          this.renderSpecialtyChart(this.charts[card.key], card)
+        }
+      })
+    },
+    renderSpecialtyChart(chart, card) {
+      const rawNames = card.names || []
+      const names = rawNames.length ? rawNames : ['暂无专业']
+      const rawValues = card.values || []
+      const values = rawNames.length ? names.map((_, index) => Number(rawValues[index] || 0)) : [0]
+      const maxValue = Math.max.apply(null, values.concat([1]))
+      const rotate = names.length > 3 ? 30 : 0
+      chart.setOption({
+        color: [card.color],
         tooltip: {
           trigger: 'axis',
           axisPointer: { type: 'shadow' },
           formatter(params) {
-            const dataIndex = params && params.length ? params[0].dataIndex : 0
-            const dateIndex = dataIndex
-            const title = dates[dateIndex] || ''
-            const lines = [title + (isDemoWeek ? '（本周为演示数据）' : '')]
-            lines.push('<span style="display:inline-block;margin-right:4px;border-radius:50%;width:10px;height:10px;background-color:' + colors.dataset + ';"></span>高价值数据集管理：' + (datasetCounts[dateIndex] || 0))
-            lines.push('<span style="display:inline-block;margin-right:4px;border-radius:50%;width:10px;height:10px;background-color:' + colors.model + ';"></span>模型管理：' + (modelCounts[dateIndex] || 0))
-            lines.push('<span style="display:inline-block;margin-right:4px;border-radius:50%;width:10px;height:10px;background-color:' + colors.algorithm + ';"></span>训练算法管理：' + (trainingAlgorithmCounts[dateIndex] || 0))
-            return lines.join('<br/>')
+            const item = params && params.length ? params[0] : null
+            return item ? item.name + '<br/>' + card.title + '：' + (item.value || 0) : ''
           }
         },
         grid: {
-          top: 18,
-          left: 32,
-          right: 12,
-          bottom: 54
+          top: 26,
+          left: 42,
+          right: 18,
+          bottom: rotate ? 72 : 42,
+          containLabel: true
         },
         xAxis: {
           type: 'category',
-          data: dates,
+          data: names,
           axisTick: { show: false },
           axisLine: { lineStyle: { color: '#d7dee9' } },
           axisLabel: {
             color: '#5f6b7a',
             fontSize: 11,
-            interval: 0
+            interval: 0,
+            rotate,
+            hideOverlap: false,
+            width: 76,
+            overflow: 'break'
           }
         },
         yAxis: {
           type: 'value',
           minInterval: 1,
-          max: Math.max(Math.ceil(maxValue * 1.25), maxValue + 2),
+          max: Math.max(Math.ceil(maxValue * 1.25), maxValue + 1),
           splitLine: { lineStyle: { color: '#edf1f6' } },
           axisLabel: { color: '#7b8496', fontSize: 11 }
         },
         series: [
-          this.buildResourceBarSeries('高价值数据集管理', datasetCounts, colors.dataset, barWidth, barGapRatio),
-          this.buildResourceBarSeries('模型管理', modelCounts, colors.model, barWidth, barGapRatio),
-          this.buildResourceBarSeries('训练算法管理', trainingAlgorithmCounts, colors.algorithm, barWidth, barGapRatio),
-          this.buildResourceLineSeries('高价值数据集管理', datasetCounts, colors.dataset, -barStep),
-          this.buildResourceLineSeries('模型管理', modelCounts, colors.model, 0),
-          this.buildResourceLineSeries('训练算法管理', trainingAlgorithmCounts, colors.algorithm, barStep)
-        ]
-      })
-    },
-    buildResourceBarSeries(name, data, color, barWidth, barGapRatio) {
-      return {
-        name,
-        type: 'bar',
-        data,
-        barWidth,
-        barGap: Math.round(barGapRatio * 100) + '%',
-        barCategoryGap: '32%',
-        itemStyle: {
-          borderRadius: [4, 4, 0, 0],
-          color,
-          opacity: 0.86
-        }
-      }
-    },
-    buildResourceLineSeries(name, data, color, offsetX) {
-      return {
-        name,
-        type: 'custom',
-        coordinateSystem: 'cartesian2d',
-        data: [0],
-        silent: true,
-        z: 8,
-        renderItem(params, api) {
-          void params
-          const points = data.map((value, index) => {
-            const coord = api.coord([index, value || 0])
-            return [coord[0] + offsetX, coord[1]]
-          })
-          return {
-            type: 'group',
-            children: [
-              {
-                type: 'polyline',
-                shape: { points },
-                style: {
-                  stroke: color,
-                  lineWidth: 1.8,
-                  fill: null,
-                  opacity: 0.95
-                }
-              },
-              ...points.map(point => ({
-                type: 'circle',
-                shape: { cx: point[0], cy: point[1], r: 3.2 },
-                style: {
-                  fill: color,
-                  stroke: '#fff',
-                  lineWidth: 1.2
-                }
-              }))
-            ]
+          {
+            name: card.title,
+            type: 'bar',
+            data: values,
+            barMaxWidth: 30,
+            barMinHeight: 2,
+            label: {
+              show: true,
+              position: 'top',
+              color: card.color,
+              fontSize: 12,
+              fontWeight: 700,
+              formatter: '{c}'
+            },
+            itemStyle: {
+              borderRadius: [5, 5, 0, 0],
+              color: card.color,
+              opacity: 0.9
+            }
           }
-        }
-      }
+        ]
+      }, true)
+      this.$nextTick(() => chart.resize())
     },
-    openScene(card) {
-      if (card.path) {
-        this.navigateTo(card.path)
-        return
+    resourceChartHeight(count) {
+      if (count <= 2) {
+        return 320
       }
-
-      if (card.sceneCode) {
-        this.navigateTo('/mining/scenario/dashboard?sceneCode=' + card.sceneCode)
+      if (count <= 6) {
+        return 340
       }
+      return Math.min(460, 340 + (count - 6) * 18)
     },
-    agentName(card) {
-      const map = {
-        AI_PROSPECTING: 'AI 找矿智能体',
-        MINING_MONITOR: '采矿监测智能体',
-        SHALE_GAS_WARNING: '页岩气预警智能体'
-      }
-
-      if (card.sceneCode && map[card.sceneCode]) {
-        return map[card.sceneCode]
-      }
-
-      if (card.sceneName && card.sceneName.indexOf('智能体') === -1) {
-        return card.sceneName + '智能体'
-      }
-
-      return card.sceneName || '场景智能体'
-    },
-    sceneIcon(code) {
-      const map = {
-        AI_PROSPECTING: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 15V2"/><path d="M3 6l5-4 5 4"/><line x1="5" y1="10" x2="11" y2="10"/><line x1="5" y1="13" x2="11" y2="13"/></svg>',
-        MINING_MONITOR: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/><line x1="8" y1="2" x2="8" y2="5"/><line x1="8" y1="11" x2="8" y2="14"/></svg>',
-        SHALE_GAS_WARNING: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1l7 13H1z"/><line x1="8" y1="6" x2="8" y2="9"/><circle cx="8" cy="12" r=".5" fill="currentColor" stroke="none"/></svg>'
-      }
-      return map[code] || '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M6 8l2 2 4-4"/></svg>'
-    },
-    sceneClass(code) {
-      const map = {
-        AI_PROSPECTING: 'prospecting',
-        MINING_MONITOR: 'monitor',
-        SHALE_GAS_WARNING: 'warning'
-      }
-      return map[code] || 'default'
+    sumCounts(values) {
+      return (values || []).reduce((total, value) => total + Number(value || 0), 0)
     }
   }
 }
@@ -328,17 +253,19 @@ export default {
 
 <style scoped>
 .home-container {
-  min-height: 100vh;
-  padding: 20px;
+  min-height: calc(100vh - 84px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px 20px;
   box-sizing: border-box;
   background: #f5f7fb;
 }
 
 .hero-section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 430px;
-  gap: 20px;
-  padding: 28px;
+  flex: 0 0 auto;
+  display: block;
+  padding: 22px 28px;
   border: 1px solid #e6eaf2;
   border-radius: 12px;
   background:
@@ -367,9 +294,9 @@ export default {
 }
 
 .hero-main h1 {
-  margin: 16px 0 10px;
+  margin: 14px 0 8px;
   color: #1f2a44;
-  font-size: 28px;
+  font-size: 27px;
   line-height: 1.35;
   font-weight: 700;
 }
@@ -382,200 +309,70 @@ export default {
   line-height: 1.8;
 }
 
-.hero-side {
-  position: relative;
+.resource-specialty-section {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.resource-card {
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  min-height: 0;
-  padding: 24px;
-  border: 1px solid rgba(101, 84, 232, .14);
-  border-radius: 14px;
-  background:
-    radial-gradient(circle at 90% 8%, rgba(101, 84, 232, .16), transparent 34%),
-    linear-gradient(145deg, rgba(255, 255, 255, .92), rgba(248, 250, 255, .82));
-  box-shadow: 0 14px 30px rgba(31, 42, 68, .08);
-  overflow: hidden;
-}
-
-.hero-side::before {
-  content: "";
-  position: absolute;
-  right: -36px;
-  bottom: -42px;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  background: rgba(101, 84, 232, .08);
-}
-
-.hero-side-header,
-.resource-chart {
-  position: relative;
-  z-index: 1;
-}
-
-.hero-side-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.hero-side-title {
-  color: #1f2a44;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.hero-side-desc {
-  margin-top: 9px;
-  color: #667085;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.resource-chart {
-  width: 100%;
-  height: 280px;
-  min-height: 280px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .68);
-  border: 1px solid rgba(47, 128, 237, .08);
-}
-
-.content-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  margin-top: 18px;
-}
-
-.content-panel {
-  min-height: 320px;
-  padding: 20px;
+  padding: 18px;
   border: 1px solid #e6eaf2;
-  border-radius: 12px;
+  border-radius: 8px;
   background: #fff;
   box-shadow: 0 8px 20px rgba(31, 42, 68, .05);
-  box-sizing: border-box;
 }
 
-.panel-head {
+.resource-card-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.panel-head h2 {
-  margin: 0;
-  color: #1f2a44;
-  font-size: 20px;
-  font-weight: 800;
-}
-
-.panel-head p {
-  margin: 8px 0 0;
-  color: #7b8496;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.scene-list {
-  display: grid;
-  grid-template-columns: 1fr;
   gap: 12px;
+  margin-bottom: 10px;
 }
 
-.scene-card {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) 24px;
-  align-items: center;
-  gap: 14px;
-  min-height: 92px;
-  padding: 16px;
-  cursor: pointer;
-  border: 1px solid #edf0f6;
-  border-radius: 10px;
-  background: #fafbff;
-  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
-}
-
-.scene-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(101, 84, 232, .24);
-  box-shadow: 0 10px 24px rgba(31, 42, 68, .08);
-}
-
-.scene-icon {
-  width: 52px;
-  height: 52px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-}
-.scene-icon :deep(svg) {
-  width: 24px;
-  height: 24px;
-}
-
-.scene-icon.prospecting {
-  background: linear-gradient(135deg, #4a6b5d, #6b8f71);
-}
-
-.scene-icon.monitor {
-  background: linear-gradient(135deg, #5c6e7a, #7a8e9b);
-}
-
-.scene-icon.warning {
-  background: linear-gradient(135deg, #8b5a4a, #a8735c);
-}
-
-.scene-icon.default {
-  background: linear-gradient(135deg, #567568, #7a9a7e);
-}
-
-.scene-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.scene-title {
+.resource-card-title {
   color: #1f2a44;
   font-size: 16px;
   font-weight: 700;
 }
 
-.scene-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: rgba(101, 84, 232, .1);
-  color: #6554e8;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.scene-desc {
+.resource-card-desc {
   margin-top: 6px;
   color: #667085;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
-.scene-arrow {
-  color: #98a2b3;
-  font-size: 18px;
+.resource-card-total {
+  flex: 0 0 auto;
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.resource-chart {
+  flex: 1 1 auto;
+  min-height: 320px;
+  width: 100%;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .68);
+  border: 1px solid rgba(47, 128, 237, .08);
 }
 
 @media (max-width: 1200px) {
-  .hero-section {
+  .home-container {
+    min-height: auto;
+  }
+
+  .resource-specialty-section {
     grid-template-columns: 1fr;
   }
 }
@@ -583,39 +380,19 @@ export default {
 @media (max-width: 768px) {
   .home-container {
     padding: 14px;
+    gap: 14px;
   }
 
   .hero-section {
-    padding: 22px;
+    padding: 20px;
   }
 
   .hero-main h1 {
     font-size: 23px;
   }
 
-  .hero-side {
-    padding: 20px;
-  }
-
   .resource-chart {
-    height: 220px;
-    min-height: 220px;
-  }
-
-  .scene-card {
-    grid-template-columns: 46px minmax(0, 1fr) 20px;
-  }
-
-  .scene-icon {
-    width: 46px;
-    height: 46px;
-    font-size: 21px;
-  }
-
-  .scene-title-row {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 5px;
+    min-height: 300px;
   }
 }
 </style>

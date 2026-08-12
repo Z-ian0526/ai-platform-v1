@@ -6,6 +6,7 @@ import com.ruoyi.mining.domain.MiningDatasetVersion;
 public interface IMiningDatasetVersionService
 {
     public List<MiningDatasetVersion> listVersions(Long datasetId);
+    public List<MiningDatasetVersion> listVersions(Long datasetId, String subsetType);
     public List<MiningDatasetVersion> listVersions(Long datasetId, boolean includeDeleted);
     public String suggestNextVersionNo(Long datasetId);
     public MiningDatasetVersion createVersion(Long datasetId, String versionNo, String createdBy);

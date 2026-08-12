@@ -41,6 +41,37 @@
           and created_time &lt; #{endTime}
     </select>
 
+    <!-- 按系统资源管理中的专业聚合资源数量 -->
+    <select id="selectResourceSpecialtyStats" resultType="java.util.Map">
+        select
+            s.id as "specialtyId",
+            s.category_name as "specialtyName",
+            coalesce(d.dataset_count, 0) as "datasetCount",
+            coalesce(m.model_count, 0) as "modelCount",
+            coalesce(a.algorithm_count, 0) as "trainingAlgorithmCount"
+        from resource_category_standard s
+            left join (
+                select dataset_scene_id, count(*) as dataset_count
+                from mining_dataset
+                where status != 'DELETED'
+                group by dataset_scene_id
+            ) d on d.dataset_scene_id = s.id
+            left join (
+                select dataset_scene_id, count(*) as model_count
+                from mining_model
+                where status != 'DELETED'
+                group by dataset_scene_id
+            ) m on m.dataset_scene_id = s.id
+            left join (
+                select dataset_scene_id, count(*) as algorithm_count
+                from mining_training_algorithm
+                where status != 'DELETED'
+                group by dataset_scene_id
+            ) a on a.dataset_scene_id = s.id
+        where s.category_type = 'SPECIALTY'
+        order by s.id
+    </select>
+
     <!-- 查询各场景状态 -->
     <select id="selectSceneStatuses" resultType="java.util.Map">
         select

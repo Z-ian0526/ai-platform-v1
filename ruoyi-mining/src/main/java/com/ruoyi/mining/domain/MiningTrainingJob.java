@@ -12,12 +12,19 @@ public class MiningTrainingJob extends BaseEntity
     private Long algorithmId;
     private String algorithmName;
     private Long datasetId;
+    private String datasetName;
     private Long datasetVersionId;
+    private String datasetVersionNo;
     private Long taskId;
     private String status;
     private String stage;
     private Integer progress;
     private String paramsJson;
+    private Double cpuLimit;
+    private String memoryLimit;
+    private Integer gpuCount;
+    private String gpuDeviceIds;
+    private Integer timeoutMinutes;
     private String metricsJson;
     private Long artifactFileId;
     private Long modelFileId;
@@ -42,8 +49,12 @@ public class MiningTrainingJob extends BaseEntity
     public void setAlgorithmName(String algorithmName) { this.algorithmName = algorithmName; }
     public Long getDatasetId() { return datasetId; }
     public void setDatasetId(Long datasetId) { this.datasetId = datasetId; }
+    public String getDatasetName() { return datasetName; }
+    public void setDatasetName(String datasetName) { this.datasetName = datasetName; }
     public Long getDatasetVersionId() { return datasetVersionId; }
     public void setDatasetVersionId(Long datasetVersionId) { this.datasetVersionId = datasetVersionId; }
+    public String getDatasetVersionNo() { return datasetVersionNo; }
+    public void setDatasetVersionNo(String datasetVersionNo) { this.datasetVersionNo = datasetVersionNo; }
     public Long getTaskId() { return taskId; }
     public void setTaskId(Long taskId) { this.taskId = taskId; }
     public String getStatus() { return status; }
@@ -54,6 +65,16 @@ public class MiningTrainingJob extends BaseEntity
     public void setProgress(Integer progress) { this.progress = progress; }
     public String getParamsJson() { return paramsJson; }
     public void setParamsJson(String paramsJson) { this.paramsJson = paramsJson; }
+    public Double getCpuLimit() { return cpuLimit; }
+    public void setCpuLimit(Double cpuLimit) { this.cpuLimit = cpuLimit; }
+    public String getMemoryLimit() { return memoryLimit; }
+    public void setMemoryLimit(String memoryLimit) { this.memoryLimit = memoryLimit; }
+    public Integer getGpuCount() { return gpuCount; }
+    public void setGpuCount(Integer gpuCount) { this.gpuCount = gpuCount; }
+    public String getGpuDeviceIds() { return gpuDeviceIds; }
+    public void setGpuDeviceIds(String gpuDeviceIds) { this.gpuDeviceIds = gpuDeviceIds; }
+    public Integer getTimeoutMinutes() { return timeoutMinutes; }
+    public void setTimeoutMinutes(Integer timeoutMinutes) { this.timeoutMinutes = timeoutMinutes; }
     public String getMetricsJson() { return metricsJson; }
     public void setMetricsJson(String metricsJson) { this.metricsJson = metricsJson; }
     public Long getArtifactFileId() { return artifactFileId; }

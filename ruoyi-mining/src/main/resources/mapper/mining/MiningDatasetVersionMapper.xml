@@ -40,6 +40,14 @@
         <include refid="selectVo"/> where v.dataset_id = #{datasetId} and v.status not in ('DELETED', 'PURGED') order by v.id desc
     </select>
 
+    <select id="selectMiningDatasetVersionByDatasetIdAndSubset" resultMap="MiningDatasetVersionResult">
+        <include refid="selectVo"/>
+        where v.dataset_id = #{datasetId}
+          and v.subset_type = #{subsetType}
+          and v.status not in ('DELETED', 'PURGED')
+        order by v.id desc
+    </select>
+
     <select id="selectMiningDatasetVersionByDatasetIdIncludingDeleted" parameterType="Long" resultMap="MiningDatasetVersionResult">
         <include refid="selectVo"/> where v.dataset_id = #{datasetId} and v.status != 'PURGED' order by v.id desc
     </select>

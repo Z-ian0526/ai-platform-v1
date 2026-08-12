@@ -20,10 +20,14 @@
       <el-tab-pane label="算法包" name="algorithms">
         <div class="page-tools">
           <el-input v-model="algorithmQuery.algorithmName" placeholder="算法名称" clearable size="small" @keyup.enter.native="getAlgorithms" />
-          <el-select v-model="algorithmQuery.framework" placeholder="训练框架" clearable size="small">
-            <el-option label="PyTorch" value="PyTorch" />
-            <el-option label="TensorFlow" value="TensorFlow" />
-            <el-option label="Python" value="Python" />
+          <el-select v-model="algorithmQuery.datasetSceneId" placeholder="全部专业" clearable size="small" @change="getAlgorithms">
+            <el-option v-for="item in specialtyOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+          <el-select v-model="algorithmQuery.algorithmType" placeholder="全部场景" clearable size="small" @change="getAlgorithms">
+            <el-option v-for="item in taskSceneOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+          <el-select v-model="algorithmQuery.datasetType" placeholder="全部类别" clearable size="small" @change="getAlgorithms">
+            <el-option v-for="item in dataTypes" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
           <el-select v-model="algorithmQuery.status" placeholder="状态" clearable size="small">
             <el-option label="启用" value="ENABLED" />
@@ -35,8 +39,15 @@
 
         <el-table v-loading="algorithmLoading" :data="algorithms" border class="mining-table">
           <el-table-column prop="algorithmName" label="算法名称" min-width="170" />
-          <el-table-column prop="algorithmType" label="算法类型" width="130" />
-          <el-table-column prop="datasetType" label="数据类型" width="120" />
+          <el-table-column prop="datasetSceneName" label="专业" width="120">
+            <template slot-scope="scope">{{ scope.row.datasetSceneName || '-' }}</template>
+          </el-table-column>
+          <el-table-column prop="algorithmType" label="场景" width="130">
+            <template slot-scope="scope">{{ taskSceneLabel(scope.row.algorithmType) }}</template>
+          </el-table-column>
+          <el-table-column prop="datasetType" label="类别" width="120">
+            <template slot-scope="scope">{{ dataTypeLabel(scope.row.datasetType) }}</template>
+          </el-table-column>
           <el-table-column prop="framework" label="框架" width="120" />
           <el-table-column prop="versionNo" label="版本" width="100" />
           <el-table-column label="状态" width="100">
@@ -50,7 +61,7 @@
                 <el-tag size="mini" :type="trainingImageStatusType(scope.row.imageStatus)">{{ trainingImageStatusText(scope.row.imageStatus) }}</el-tag>
               </el-tooltip>
             </template>
-          </el-table-column>          <el-table-column prop="entrypoint" label="入口命令" min-width="180" show-overflow-tooltip />
+          </el-table-column>
           <el-table-column label="创建时间" prop="createTime" width="160" />
           <el-table-column label="操作" width="260" fixed="right">
             <template slot-scope="scope">
@@ -89,8 +100,15 @@
         <el-table v-loading="jobLoading" :data="jobs" border class="mining-table">
           <el-table-column prop="jobNo" label="任务编号" min-width="170" />
           <el-table-column prop="algorithmName" label="算法" min-width="160" />
-          <el-table-column prop="datasetId" label="数据集ID" width="100" />
-          <el-table-column prop="datasetVersionId" label="版本ID" width="100" />
+          <el-table-column label="数据集名称" min-width="160" show-overflow-tooltip>
+            <template slot-scope="scope">{{ scope.row.datasetName || scope.row.datasetId || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="版本名称" min-width="120" show-overflow-tooltip>
+            <template slot-scope="scope">{{ scope.row.datasetVersionNo || scope.row.datasetVersionId || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="资源" min-width="140">
+            <template slot-scope="scope">{{ trainingResourceText(scope.row) }}</template>
+          </el-table-column>
           <el-table-column label="状态" width="100">
             <template slot-scope="scope">
               <el-tag size="mini" :type="jobStatusType(scope.row.status)">{{ jobStatusText(scope.row.status) }}</el-tag>
@@ -205,14 +223,20 @@
         <el-form-item label="算法名称" prop="algorithmName">
           <el-input v-model="uploadForm.algorithmName" placeholder="例如 YOLO 矿车检测训练" />
         </el-form-item>
-        <el-form-item label="算法编码">
-          <el-input v-model="uploadForm.algorithmCode" placeholder="不填则自动生成" />
+        <el-form-item label="专业" prop="datasetSceneId">
+          <el-select v-model="uploadForm.datasetSceneId" placeholder="请选择专业" style="width: 100%">
+            <el-option v-for="item in specialtyOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
         </el-form-item>
-        <el-form-item label="算法类型">
-          <el-input v-model="uploadForm.algorithmType" placeholder="object_detection / classification" />
+        <el-form-item label="场景" prop="algorithmType">
+          <el-select v-model="uploadForm.algorithmType" placeholder="请选择场景" style="width: 100%">
+            <el-option v-for="item in taskSceneOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
         </el-form-item>
-        <el-form-item label="数据类型">
-          <el-input v-model="uploadForm.datasetType" placeholder="IMAGE / TABLE / TEXT" />
+        <el-form-item label="类别" prop="datasetType">
+          <el-select v-model="uploadForm.datasetType" placeholder="请选择类别" style="width: 100%">
+            <el-option v-for="item in dataTypes" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
         </el-form-item>
         <el-form-item label="训练框架">
           <el-select v-model="uploadForm.framework" placeholder="请选择" style="width: 100%">
@@ -220,15 +244,6 @@
             <el-option label="TensorFlow" value="TensorFlow" />
             <el-option label="Python" value="Python" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="版本号">
-          <el-input v-model="uploadForm.versionNo" placeholder="1.0.0" />
-        </el-form-item>
-        <el-form-item label="入口命令" prop="entrypoint">
-          <el-input v-model="uploadForm.entrypoint" placeholder="python train.py" />
-        </el-form-item>
-        <el-form-item label="默认参数">
-          <el-input v-model="uploadForm.defaultParamsJson" type="textarea" :rows="4" placeholder='{"epochs":20,"batch":16}' />
         </el-form-item>
         <el-form-item label="说明">
           <el-input v-model="uploadForm.description" type="textarea" :rows="2" />
@@ -298,8 +313,79 @@
           </el-select>
         </el-form-item>
         <el-form-item label="训练参数">
-          <el-input v-model="trainForm.paramsJson" type="textarea" :rows="6" placeholder='{"epochs":20,"batch":16}' />
+          <el-input v-model="trainForm.paramsJson" type="textarea" :rows="6" placeholder='{"epochs":20,"batch":4,"workers":0}' />
         </el-form-item>
+        <el-collapse class="training-resource-config">
+          <el-collapse-item title="高级训练资源配置" name="resource">
+            <el-form-item label="计算模式">
+              <el-radio-group v-model="trainForm.computeType" @change="handleTrainComputeTypeChange">
+                <el-radio-button label="CPU">CPU 模式</el-radio-button>
+                <el-radio-button label="GPU">GPU 模式</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+            <el-row class="resource-limit-row" :gutter="16">
+              <el-col :span="12" class="resource-limit-col">
+                <el-form-item label="CPU 核数" prop="cpuLimit">
+                  <el-input-number
+                    v-model="trainForm.cpuLimit"
+                    class="full-input"
+                    :min="0.1"
+                    :max="128"
+                    :step="0.5"
+                    :precision="1"
+                    controls-position="right"
+                  />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12" class="resource-limit-col">
+                <el-form-item label="内存上限" prop="memoryLimit">
+                  <el-select v-model="trainForm.memoryLimit" class="full-input" allow-create filterable>
+                    <el-option label="4G" value="4g" />
+                    <el-option label="8G" value="8g" />
+                    <el-option label="16G" value="16g" />
+                    <el-option label="32G" value="32g" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="12" class="resource-limit-col">
+                <el-form-item label="最长运行" prop="timeoutMinutes">
+                  <div class="resource-input-with-unit">
+                    <el-input-number
+                      v-model="trainForm.timeoutMinutes"
+                      class="resource-unit-input"
+                      :min="1"
+                      :max="10080"
+                      :step="60"
+                      controls-position="right"
+                    />
+                    <span class="resource-input-unit">分钟</span>
+                  </div>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-form-item v-if="trainForm.computeType === 'GPU'" label="GPU 设备" prop="gpuDeviceId">
+              <el-radio-group
+                v-model="trainForm.gpuDeviceId"
+                class="gpu-card-group train-gpu-group"
+                @change="handleTrainGpuSelectionChange"
+              >
+                <el-radio
+                  v-for="item in gpuResources"
+                  :key="item.id"
+                  :label="item.dockerDeviceId"
+                  class="gpu-option"
+                  border
+                >
+                  <span class="gpu-option-title">{{ item.gpuNo }}号 GPU - {{ item.gpuModel }}</span>
+                  <span class="gpu-option-sub">{{ item.gpuMemory || '未识别显存' }}</span>
+                </el-radio>
+              </el-radio-group>
+              <div v-if="!gpuResources.length" class="gpu-empty-tip">
+                暂无启用 GPU，请先在系统管理的 GPU 资源中检测并启用。
+              </div>
+            </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
       <div slot="footer">
         <el-button @click="trainOpen = false">取消</el-button>
@@ -330,6 +416,10 @@
             <div class="resource-summary-item">
               <div class="resource-label">&#24037;&#20316;&#21306;&#30446;&#24405;</div>
               <div class="resource-path">{{ resourceInfo && (resourceInfo.workspacePath || resourceInfo.workDir) ? (resourceInfo.workspacePath || resourceInfo.workDir) : '-' }}</div>
+            </div>
+            <div class="resource-summary-item">
+              <div class="resource-label">资源限制</div>
+              <div class="resource-path">{{ trainingResourceText(resourceJob || {}) }}</div>
             </div>
           </div>
           <el-tag :type="resourceStatusType(resourceInfo && resourceInfo.status)">
@@ -391,6 +481,16 @@ import {
 } from '@/api/mining/trainingAlgorithm'
 import { listDataset, listDatasetVersions } from '@/api/mining/dataset'
 import { downloadMiningFile, getMiningFile } from '@/api/mining/file'
+import { listEnabledGpu } from '@/api/system/gpu'
+import { listCategoryStandard } from '@/api/resource/categoryStandard'
+import {
+  CATEGORY_TYPE,
+  DATA_CATEGORY_OPTIONS,
+  TASK_SCENE_OPTIONS,
+  optionLabel,
+  toCategoryOptions,
+  toSpecialtyOptions
+} from '@/views/mining/common/classificationOptions'
 
 export default {
   name: 'MiningTrainingAlgorithm',
@@ -418,6 +518,10 @@ export default {
       logs: [],
       datasets: [],
       datasetVersions: [],
+      gpuResources: [],
+      specialtyOptions: [],
+      taskSceneOptions: TASK_SCENE_OPTIONS.slice(),
+      dataTypes: DATA_CATEGORY_OPTIONS.slice(),
       selectedAlgorithm: null,
       currentMetrics: '{}',
       pollTimer: null,
@@ -427,7 +531,9 @@ export default {
         pageNum: 1,
         pageSize: 10,
         algorithmName: '',
-        framework: '',
+        datasetSceneId: undefined,
+        algorithmType: '',
+        datasetType: '',
         status: ''
       },
       jobQuery: {
@@ -440,19 +546,30 @@ export default {
       trainForm: this.defaultTrainForm(),
       uploadRules: {
         algorithmName: [{ required: true, message: '请输入算法名称', trigger: 'blur' }],
-        entrypoint: [{ required: true, message: '请输入入口命令', trigger: 'blur' }],
+        datasetSceneId: [{ required: true, message: '请选择专业', trigger: 'change' }],
+        algorithmType: [{ required: true, message: '请选择场景', trigger: 'change' }],
+        datasetType: [{ required: true, message: '请选择类别', trigger: 'change' }],
         file: [{ required: true, message: '请选择算法 zip 包', trigger: 'change' }]
       },
       trainRules: {
         datasetId: [{ required: true, message: '请选择数据集', trigger: 'change' }],
-        datasetVersionId: [{ required: true, message: '请选择数据版本', trigger: 'change' }]
+        datasetVersionId: [{ required: true, message: '请选择数据版本', trigger: 'change' }],
+        cpuLimit: [{ required: true, message: '请选择 CPU 核数', trigger: 'change' }],
+        memoryLimit: [
+          { required: true, message: '请选择内存上限', trigger: 'change' },
+          { validator: this.validateTrainMemoryLimit, trigger: 'change' }
+        ],
+        timeoutMinutes: [{ required: true, message: '请输入最长运行时长', trigger: 'change' }],
+        gpuDeviceId: [{ validator: this.validateTrainGpuDevice, trigger: 'change' }]
       }
     }
   },
   created() {
+    this.loadCategoryStandards()
     this.getAlgorithms()
     this.getJobs()
     this.loadDatasets()
+    this.loadGpuResources()
     this.startPolling()
   },
   beforeDestroy() {
@@ -465,16 +582,14 @@ export default {
   },
   methods: {
     defaultUploadForm() {
+      const firstSpecialty = (this.specialtyOptions || [])[0]
       return {
         id: null,
         algorithmName: '',
-        algorithmCode: '',
+        datasetSceneId: firstSpecialty ? firstSpecialty.value : undefined,
         algorithmType: '',
         datasetType: '',
         framework: 'PyTorch',
-        versionNo: '1.0.0',
-        entrypoint: 'python train.py',
-        defaultParamsJson: '{"epochs":20,"batch":16}',
         description: '',
         file: null
       }
@@ -484,7 +599,14 @@ export default {
         algorithmId: null,
         datasetId: null,
         datasetVersionId: null,
-        paramsJson: '{}'
+        paramsJson: '{"batch":4,"workers":0}',
+        computeType: 'CPU',
+        cpuLimit: 2,
+        memoryLimit: '8g',
+        gpuCount: 0,
+        gpuDeviceId: '',
+        gpuDeviceIds: [],
+        timeoutMinutes: 720
       }
     },
     getAlgorithms() {
@@ -494,6 +616,27 @@ export default {
         this.algorithmTotal = res.total || 0
       }).finally(() => {
         this.algorithmLoading = false
+      })
+    },
+    loadCategoryStandards() {
+      return Promise.all([
+        listCategoryStandard({ categoryType: CATEGORY_TYPE.SPECIALTY }),
+        listCategoryStandard({ categoryType: CATEGORY_TYPE.SCENE }),
+        listCategoryStandard({ categoryType: CATEGORY_TYPE.CATEGORY })
+      ]).then(([specialtyRes, sceneRes, categoryRes]) => {
+        this.specialtyOptions = toSpecialtyOptions(specialtyRes.data || [])
+        const scenes = toCategoryOptions(sceneRes.data || [])
+        const categories = toCategoryOptions(categoryRes.data || [])
+        this.taskSceneOptions = scenes.length ? scenes : TASK_SCENE_OPTIONS.slice()
+        this.dataTypes = categories.length ? categories : DATA_CATEGORY_OPTIONS.slice()
+        if (!this.uploadForm.datasetSceneId) {
+          const firstSpecialty = this.specialtyOptions[0]
+          this.uploadForm.datasetSceneId = firstSpecialty ? firstSpecialty.value : undefined
+        }
+      }).catch(() => {
+        this.specialtyOptions = []
+        this.taskSceneOptions = TASK_SCENE_OPTIONS.slice()
+        this.dataTypes = DATA_CATEGORY_OPTIONS.slice()
       })
     },
     getJobs(options = {}) {
@@ -530,11 +673,18 @@ export default {
         this.datasets = res.rows || []
       })
     },
+    loadGpuResources() {
+      return listEnabledGpu().then(res => {
+        this.gpuResources = res.data || []
+      }).catch(() => {
+        this.gpuResources = []
+      })
+    },
     handleTabClick() {
       if (this.activeTab === 'jobs') this.getJobs()
     },
     resetAlgorithmQuery() {
-      this.algorithmQuery = { pageNum: 1, pageSize: 10, algorithmName: '', framework: '', status: '' }
+      this.algorithmQuery = { pageNum: 1, pageSize: 10, algorithmName: '', datasetSceneId: undefined, algorithmType: '', datasetType: '', status: '' }
       this.getAlgorithms()
     },
     resetJobQuery() {
@@ -631,13 +781,9 @@ export default {
       this.$refs.uploadForm.validate(valid => {
         if (!valid) return
         this.uploadErrorMessage = ''
-        if (this.uploadForm.defaultParamsJson && !this.isJson(this.uploadForm.defaultParamsJson)) {
-          this.$modal.msgError('默认参数必须是合法 JSON')
-          return
-        }
         this.uploading = true
         if (this.uploadForm.id) {
-          updateAlgorithm(this.uploadForm).then(() => {
+          updateAlgorithm(this.visibleAlgorithmPayload(this.uploadForm)).then(() => {
             this.$modal.msgSuccess('修改成功')
             this.uploadOpen = false
             this.getAlgorithms()
@@ -647,11 +793,15 @@ export default {
           return
         }
         const data = new FormData()
-        Object.keys(this.uploadForm).forEach(key => {
-          if (key !== 'id' && this.uploadForm[key] !== null && this.uploadForm[key] !== '') {
-            data.append(key, this.uploadForm[key])
+        const payload = this.visibleAlgorithmPayload(this.uploadForm)
+        Object.keys(payload).forEach(key => {
+          if (key !== 'id' && payload[key] !== null && payload[key] !== undefined && payload[key] !== '') {
+            data.append(key, payload[key])
           }
         })
+        if (this.uploadForm.file) {
+          data.append('file', this.uploadForm.file)
+        }
         uploadAlgorithm(data).then(() => {
           this.$modal.msgSuccess('上传成功，算法包校验通过，训练或部署时将按需构建镜像')
           this.uploadOpen = false
@@ -662,6 +812,17 @@ export default {
           this.uploading = false
         })
       })
+    },
+    visibleAlgorithmPayload(form) {
+      return {
+        id: form.id,
+        algorithmName: form.algorithmName,
+        datasetSceneId: form.datasetSceneId,
+        algorithmType: form.algorithmType,
+        datasetType: form.datasetType,
+        framework: form.framework,
+        description: form.description
+      }
     },
     extractUploadErrorMessage(error) {
       if (!error) return '上传失败，请检查算法包后重试'
@@ -704,6 +865,63 @@ export default {
         }
       })
     },
+    handleTrainComputeTypeChange(value) {
+      if (value === 'CPU') {
+        this.trainForm.gpuDeviceId = ''
+        this.trainForm.gpuDeviceIds = []
+        this.trainForm.gpuCount = 0
+      } else {
+        this.trainForm.gpuCount = this.hasGpuDevice(this.trainForm.gpuDeviceId) ? 1 : 0
+        this.trainForm.gpuDeviceIds = this.hasGpuDevice(this.trainForm.gpuDeviceId) ? [this.trainForm.gpuDeviceId] : []
+      }
+      this.$nextTick(() => {
+        this.$refs.trainForm && this.$refs.trainForm.clearValidate(['cpuLimit', 'gpuDeviceId'])
+      })
+    },
+    hasGpuDevice(value) {
+      return value !== '' && value !== undefined && value !== null
+    },
+    handleTrainGpuSelectionChange(value) {
+      const selected = this.hasGpuDevice(value)
+      this.trainForm.gpuCount = selected ? 1 : 0
+      this.trainForm.gpuDeviceIds = selected ? [value] : []
+    },
+    validateTrainMemoryLimit(rule, value, callback) {
+      const memory = (value || '').trim().toLowerCase()
+      if (!/^[1-9][0-9]*(m|g|mi|gi)$/.test(memory)) {
+        callback(new Error('内存格式示例：512m、2g、16gi'))
+        return
+      }
+      callback()
+    },
+    validateTrainGpuDevice(rule, value, callback) {
+      if (this.trainForm.computeType === 'GPU' && !this.hasGpuDevice(value)) {
+        callback(new Error('请选择 GPU 设备'))
+        return
+      }
+      callback()
+    },
+    normalizeTrainPayload() {
+      const form = Object.assign({}, this.trainForm)
+      if (form.computeType === 'GPU') {
+        form.gpuCount = 1
+        form.gpuDeviceIds = [form.gpuDeviceId]
+      } else {
+        form.gpuCount = 0
+        form.gpuDeviceIds = []
+      }
+      return {
+        algorithmId: form.algorithmId,
+        datasetId: form.datasetId,
+        datasetVersionId: form.datasetVersionId,
+        paramsJson: form.paramsJson,
+        cpuLimit: form.cpuLimit,
+        memoryLimit: form.memoryLimit,
+        gpuCount: form.gpuCount,
+        gpuDeviceIds: form.gpuDeviceIds.length ? form.gpuDeviceIds.join(',') : '',
+        timeoutMinutes: form.timeoutMinutes
+      }
+    },
     submitJob() {
       this.$refs.trainForm.validate(valid => {
         if (!valid) return
@@ -712,7 +930,7 @@ export default {
           return
         }
         this.submittingJob = true
-        submitTrainingJob(this.trainForm).then(() => {
+        submitTrainingJob(this.normalizeTrainPayload()).then(() => {
           this.$modal.msgSuccess('训练任务已提交')
           this.trainOpen = false
           this.activeTab = 'jobs'
@@ -903,6 +1121,12 @@ export default {
       const subsetName = item.originalName || item.remark || ('子集 ' + item.id)
       return versionNo + ' / ' + subsetName
     },
+    trainingResourceText(row) {
+      const cpu = row.cpuLimit ? ('CPU ' + row.cpuLimit + '核') : 'CPU -'
+      const memory = row.memoryLimit || '-'
+      const gpu = row.gpuDeviceIds ? ('GPU ' + row.gpuDeviceIds) : ''
+      return gpu ? (gpu + ' / ' + memory) : (cpu + ' / ' + memory)
+    },
     renderResourceNode(h, { node, data }) {
       const isDir = data.directory || data.type === 'DIR'
       const icon = isDir ? 'el-icon-folder' : 'el-icon-document'
@@ -962,6 +1186,12 @@ export default {
     },
     algorithmStatusText(status) {
       return { ENABLED: '启用', DISABLED: '停用', DELETED: '已删除' }[status] || status
+    },
+    taskSceneLabel(value) {
+      return optionLabel(this.taskSceneOptions, value)
+    },
+    dataTypeLabel(value) {
+      return optionLabel(this.dataTypes, value)
     },
     algorithmStatusType(status) {
       return { ENABLED: 'success', DISABLED: 'info', DELETED: 'danger' }[status] || 'info'
@@ -1453,6 +1683,83 @@ export default {
 }
 
 .resource-node-size {
+  color: #909399;
+  font-size: 12px;
+}
+
+.full-input {
+  width: 100%;
+}
+
+.training-resource-config {
+  margin-top: 4px;
+  border-top: 1px solid #ebeef5;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.training-resource-config ::v-deep .el-collapse-item__header {
+  height: 42px;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.training-resource-config ::v-deep .el-collapse-item__content {
+  padding-bottom: 4px;
+}
+
+.resource-limit-col {
+  margin-bottom: 12px;
+}
+
+.resource-limit-col ::v-deep .el-form-item {
+  margin-bottom: 0;
+}
+
+.resource-input-with-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.resource-unit-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.resource-input-unit {
+  flex: none;
+  color: #606266;
+  font-size: 13px;
+}
+
+.train-gpu-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.gpu-option {
+  height: auto;
+  margin: 0 !important;
+  padding: 10px 12px;
+}
+
+.gpu-option ::v-deep .el-radio__label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.35;
+}
+
+.gpu-option-title {
+  color: #303133;
+  font-size: 13px;
+}
+
+.gpu-option-sub,
+.gpu-empty-tip {
   color: #909399;
   font-size: 12px;
 }

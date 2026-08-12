@@ -20,6 +20,8 @@ public class MiningHomeSummaryVo implements Serializable
 
     private MiningResourceTrendVo resourceTrend;
 
+    private MiningResourceSpecialtyStatsVo resourceSpecialtyStats;
+
     private List<MiningSceneCardVo> sceneCards;
 
     public Long getDatasetCount()
@@ -60,6 +62,16 @@ public class MiningHomeSummaryVo implements Serializable
     public void setResourceTrend(MiningResourceTrendVo resourceTrend)
     {
         this.resourceTrend = resourceTrend;
+    }
+
+    public MiningResourceSpecialtyStatsVo getResourceSpecialtyStats()
+    {
+        return resourceSpecialtyStats;
+    }
+
+    public void setResourceSpecialtyStats(MiningResourceSpecialtyStatsVo resourceSpecialtyStats)
+    {
+        this.resourceSpecialtyStats = resourceSpecialtyStats;
     }
 
     public List<MiningSceneCardVo> getSceneCards()

@@ -11,15 +11,17 @@
         </el-tag>
       </div>
       <div class="detection-stage">
-        <img :src="sourceImage" alt="input image" @load="setImageSize">
-        <span
-          v-for="(item, index) in detections"
-          :key="index"
-          class="bbox"
-          :style="boxStyle(item)"
-        >
-          <em>{{ detectionLabel(item) }}</em>
-        </span>
+        <div class="detection-frame">
+          <img :src="sourceImage" alt="input image" @load="setImageSize">
+          <span
+            v-for="(item, index) in detections"
+            :key="index"
+            class="bbox"
+            :style="boxStyle(item)"
+          >
+            <em>{{ detectionLabel(item) }}</em>
+          </span>
+        </div>
       </div>
     </section>
 
@@ -273,7 +275,7 @@ export default {
       return 'data:image/png;base64,' + value
     },
     findImage(value, preferredKeys) {
-      const keys = preferredKeys || ['image', 'img', 'input_image', 'image_base64', 'picture', 'photo']
+      const keys = preferredKeys || ['image', 'imageBase64', 'img', 'input_image', 'image_base64', 'picture', 'photo']
       if (!value) return ''
       if (typeof value === 'string') return this.looksLikeImage(value) ? this.imageSource(value) : ''
       if (Array.isArray(value)) {
@@ -334,10 +336,15 @@ export default {
       if (!Number.isFinite(number) || number <= 0) return ''
       return Math.round(number * 1000) / 10 + '%'
     },
+    bboxFormat(item) {
+      if (item.xywh && !item.xyxy) return 'xywh'
+      if (item.xyxy && !item.xywh) return 'xyxy'
+      return item.format || item.bbox_format || item.box_format || this.schema['x-bbox-format'] || 'xyxy'
+    },
     boxStyle(item) {
       const box = this.detectionBox(item)
       if (box.length < 4) return {}
-      const format = item.format || item.bbox_format || item.box_format || this.schema['x-bbox-format'] || 'xyxy'
+      const format = this.bboxFormat(item)
       const normalized = box.every(value => value >= 0 && value <= 1)
       let x = box[0]
       let y = box[1]
@@ -397,11 +404,19 @@ export default {
   background: #101828;
   text-align: center;
 }
-.detection-stage img,
+.detection-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.detection-frame img,
 .segmentation-stage img {
   display: block;
-  width: 100%;
+  max-width: 100%;
   max-height: 560px;
+  width: auto;
+  height: auto;
   object-fit: contain;
 }
 .bbox {

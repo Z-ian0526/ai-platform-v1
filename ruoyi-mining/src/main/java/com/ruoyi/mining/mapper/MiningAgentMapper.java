@@ -28,6 +28,9 @@ public interface MiningAgentMapper
     /** 统计指定时间前的训练算法累计数 */
     public Long countTrainingAlgorithmsBefore(@Param("endTime") LocalDateTime endTime);
 
+    /** 按专业统计资源数量 */
+    public List<Map<String, Object>> selectResourceSpecialtyStats();
+
     /** 查询各场景状态 */
     public List<Map<String, Object>> selectSceneStatuses();
 

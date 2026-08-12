@@ -49,6 +49,13 @@ public class MiningDatasetVersionServiceImpl implements IMiningDatasetVersionSer
     }
 
     @Override
+    public List<MiningDatasetVersion> listVersions(Long datasetId, String subsetType)
+    {
+        String value = normalizeSubsetType(subsetType);
+        return miningDatasetVersionMapper.selectMiningDatasetVersionByDatasetIdAndSubset(datasetId, value);
+    }
+
+    @Override
     public List<MiningDatasetVersion> listVersions(Long datasetId, boolean includeDeleted)
     {
         if (includeDeleted)
@@ -199,6 +206,14 @@ public class MiningDatasetVersionServiceImpl implements IMiningDatasetVersionSer
         MiningDataset update = new MiningDataset();
         update.setId(datasetId);
         update.setCurrentVersionId(versionId);
+        if ("TEST".equals(version.getSubsetType()))
+        {
+            update.setCurrentTestVersionId(versionId);
+        }
+        else
+        {
+            update.setCurrentTrainVersionId(versionId);
+        }
         Long storageFileId = version.getArchiveFileId() != null
                 ? version.getArchiveFileId() : version.getFileRecordId();
         update.setStorageLocation(storageFileId == null ? null : String.valueOf(storageFileId));

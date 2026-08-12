@@ -29,6 +29,7 @@ public class MiningDatasetPreviewService
     private static final int SAMPLE_TEXT_LINES   = 30;
     private static final int MAX_TABLE_ROWS      = 100;
     private static final int MAX_TABLE_COLUMNS   = 30;
+    private static final int MAX_FILE_TREE_RESPONSE_NODES = 2000;
 
     @Autowired
     private IMiningDatasetVersionService versionService;
@@ -42,9 +43,6 @@ public class MiningDatasetPreviewService
     @Autowired
     private MiningDatasetVersionFileTreeMapper fileTreeMapper;
 
-    @Autowired
-    private IDatasetArchiveService datasetArchiveService;
-
     // ======== 数据集级预览 ========
 
     public Map<String, Object> previewDataset(Long datasetId, Long versionId)
@@ -53,40 +51,51 @@ public class MiningDatasetPreviewService
         if (version == null || !datasetId.equals(version.getDatasetId()))
             throw new ServiceException("版本不存在");
 
-        List<MiningDatasetVersionFileTree> fileTree =
-                fileTreeMapper.selectByVersionId(versionId);
-        if (fileTree.isEmpty())
-        {
-            Long archiveId = version.getArchiveFileId() != null
-                    ? version.getArchiveFileId() : version.getFileRecordId();
-            if (archiveId != null && ("zip".equalsIgnoreCase(version.getFileExt())
-                    || version.getArchiveFileId() != null))
-            {
-                try
-                {
-                    datasetArchiveService.rebuildArchiveFromFileRecord(archiveId, versionId,
-                            version.getUpdatedBy() != null ? version.getUpdatedBy() : version.getCreatedBy());
-                    version = versionService.selectVersion(versionId);
-                    fileTree = fileTreeMapper.selectByVersionId(versionId);
-                }
-                catch (Exception e)
-                {
-                    throw new ServiceException("预览文件树重建失败：" + e.getMessage());
-                }
-            }
-        }
+        List<MiningDatasetVersionFileTree> rootNodes =
+                fileTreeMapper.selectChildren(versionId, null, 0, MAX_FILE_TREE_RESPONSE_NODES);
+
+        int rootCount = fileTreeMapper.countChildren(versionId, null);
+        boolean fileTreeLimited = rootCount > rootNodes.size();
+        markFileAvailability(rootNodes, false);
 
         Map<String, Object> result = new LinkedHashMap<>();
-        markFileAvailability(fileTree);
         result.put("versionId", version.getId());
         result.put("versionNo", version.getVersionNo());
         result.put("fileCount", version.getFileCount());
         result.put("totalSize", version.getTotalSize());
         result.put("hasArchive", version.getArchiveFileId() != null);
-        result.put("fileTree", fileTree);
-        result.put("extensionStats", buildExtensionStats(fileTree));
-        result.put("samples", buildSamples(fileTree));
+        result.put("fileTree", rootNodes);
+        result.put("fileTreeLimited", fileTreeLimited);
+        result.put("returnedFileTreeNodes", rootNodes.size());
+        result.put("maxFileTreeNodes", MAX_FILE_TREE_RESPONSE_NODES);
+        result.put("extensionStats", buildExtensionStats(versionId));
+        result.put("samples", buildSamples(rootNodes));
 
+        return result;
+    }
+
+    public Map<String, Object> listFileTreeChildren(Long datasetId, Long versionId,
+            Long parentId, int pageNum, int pageSize)
+    {
+        MiningDatasetVersion version = versionService.selectVersion(versionId);
+        if (version == null || !datasetId.equals(version.getDatasetId()))
+        {
+            throw new ServiceException("版本不存在");
+        }
+        int safePageNum = Math.max(pageNum, 1);
+        int safePageSize = Math.min(Math.max(pageSize, 1), 500);
+        int offset = (safePageNum - 1) * safePageSize;
+        List<MiningDatasetVersionFileTree> rows =
+                fileTreeMapper.selectChildren(versionId, parentId, offset, safePageSize);
+        markFileAvailability(rows, false);
+        int total = fileTreeMapper.countChildren(versionId, parentId);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("rows", rows);
+        result.put("total", total);
+        result.put("pageNum", safePageNum);
+        result.put("pageSize", safePageSize);
+        result.put("hasMore", offset + rows.size() < total);
         return result;
     }
 
@@ -187,7 +196,22 @@ public class MiningDatasetPreviewService
                         (a, b) -> a, LinkedHashMap::new));
     }
 
-    private void markFileAvailability(List<MiningDatasetVersionFileTree> tree)
+    private Map<String, Long> buildExtensionStats(Long versionId)
+    {
+        Map<String, Long> stats = new LinkedHashMap<>();
+        for (Map<String, Object> row : fileTreeMapper.selectExtensionStats(versionId))
+        {
+            Object ext = row.get("file_ext");
+            Object count = row.get("file_count");
+            if (ext != null && count instanceof Number)
+            {
+                stats.put(String.valueOf(ext).toLowerCase(), ((Number) count).longValue());
+            }
+        }
+        return stats;
+    }
+
+    private void markFileAvailability(List<MiningDatasetVersionFileTree> tree, boolean checkObjectStorage)
     {
         if (tree == null) return;
         for (MiningDatasetVersionFileTree node : tree)
@@ -196,8 +220,13 @@ public class MiningDatasetPreviewService
             {
                 continue;
             }
-            node.setAvailable(isFileAvailable(node));
+            node.setAvailable(checkObjectStorage ? isFileAvailable(node) : hasObjectKey(node));
         }
+    }
+
+    private boolean hasObjectKey(MiningDatasetVersionFileTree node)
+    {
+        return node != null && node.getObjectKey() != null && !node.getObjectKey().trim().isEmpty();
     }
 
     private boolean isFileAvailable(MiningDatasetVersionFileTree node)

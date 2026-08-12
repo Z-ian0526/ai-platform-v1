@@ -322,9 +322,13 @@ public class MiningDatasetController extends BaseController
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
     @GetMapping("/{id}/versions")
     public AjaxResult versions(@PathVariable Long id,
-                               @RequestParam(value = "includeDeleted", defaultValue = "false") boolean includeDeleted)
+                               @RequestParam(value = "includeDeleted", defaultValue = "false") boolean includeDeleted,
+                               @RequestParam(value = "subsetType", required = false) String subsetType)
     {
-        List<MiningDatasetVersion> versions = miningDatasetVersionService.listVersions(id, includeDeleted);
+        List<MiningDatasetVersion> versions = subsetType == null || subsetType.trim().isEmpty()
+                || "ALL".equalsIgnoreCase(subsetType)
+                ? miningDatasetVersionService.listVersions(id, includeDeleted)
+                : miningDatasetVersionService.listVersions(id, normalizeSubsetType(subsetType));
         return success(versions);
     }
 
@@ -396,9 +400,12 @@ public class MiningDatasetController extends BaseController
     /** 闂備礁鍚嬮崕鎶藉床閼艰翰浜归柛銉墯閸嬪鏌涢銈呮瀾闁圭兘浜堕弻锟犲磼濮橆厾鐓戝┑鐐叉閸ㄨ棄顕?*/
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
     @GetMapping("/{id}/versions/{versionId}/files")
-    public AjaxResult getFileTree(@PathVariable Long id, @PathVariable Long versionId)
+    public AjaxResult getFileTree(@PathVariable Long id, @PathVariable Long versionId,
+                                  @RequestParam(value = "parentId", required = false) Long parentId,
+                                  @RequestParam(value = "pageNum", defaultValue = "1") int pageNum,
+                                  @RequestParam(value = "pageSize", defaultValue = "100") int pageSize)
     {
-        return success(datasetArchiveService.getFileTree(versionId));
+        return success(previewService.listFileTreeChildren(id, versionId, parentId, pageNum, pageSize));
     }
 
     /** 濠电偞鍨堕幐鎼侇敄閸緷褰掑炊椤掆偓閺嬩胶绱撻崼銏犫枅闁搞倕顑夐弻锝呂旈埀顒勬偋婵犲偊鑰垮ù鐓庣摠閺咁剟鏌涢锝囩煂闁哥姵锕㈤弻娑滅疀閹捐泛鈪茬紓浣虹帛閸ㄥ灝鐣烽崼鏇熷€烽柟缁樺笚閺嬬偓绻?ZIP闂?*/

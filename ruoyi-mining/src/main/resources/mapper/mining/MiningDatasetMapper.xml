@@ -21,6 +21,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="owner" column="owner" />
         <result property="status" column="status" />
         <result property="currentVersionId" column="current_version_id" />
+        <result property="currentTrainVersionId" column="current_train_version_id" />
+        <result property="currentTestVersionId" column="current_test_version_id" />
         <result property="callConfig" column="call_config" />
         <result property="tags" column="tags" />
         <result property="description" column="description" />
@@ -29,6 +31,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateBy" column="updated_by" />
         <result property="updateTime" column="updated_time" />
         <result property="currentVersionNo" column="current_version_no" />
+        <result property="currentTrainVersionNo" column="current_train_version_no" />
+        <result property="currentTestVersionNo" column="current_test_version_no" />
         <result property="currentVersionFileCount" column="current_version_file_count" />
         <result property="currentVersionTotalSize" column="current_version_total_size" />
     </resultMap>
@@ -38,12 +42,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                s.category_name as dataset_scene_name, d.data_type_source,
                d.storage_location, d.api_url, cast(d.region_extent as text) as region_extent,
                d.time_start, d.time_end, d.owner, d.status, d.current_version_id,
+               d.current_train_version_id, d.current_test_version_id,
                v.version_no as current_version_no, v.file_count as current_version_file_count,
+               train_v.version_no as current_train_version_no,
+               test_v.version_no as current_test_version_no,
                v.total_size as current_version_total_size, cast(d.call_config as text) as call_config,
                d.tags, d.description, d.created_by, d.created_time, d.updated_by, d.updated_time
         from mining_dataset d
         left join resource_category_standard s on s.id = d.dataset_scene_id and s.category_type = 'SPECIALTY'
         left join mining_dataset_version v on v.id = d.current_version_id
+        left join mining_dataset_version train_v on train_v.id = d.current_train_version_id
+        left join mining_dataset_version test_v on test_v.id = d.current_test_version_id
     </sql>
 
     <select id="selectMiningDatasetList" parameterType="MiningDataset" resultMap="MiningDatasetResult">
@@ -90,6 +99,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="owner != null and owner != ''">owner,</if>
             <if test="status != null and status != ''">status,</if>
             <if test="currentVersionId != null">current_version_id,</if>
+            <if test="currentTrainVersionId != null">current_train_version_id,</if>
+            <if test="currentTestVersionId != null">current_test_version_id,</if>
             <if test="callConfig != null and callConfig != ''">call_config,</if>
             <if test="tags != null and tags != ''">tags,</if>
             <if test="description != null and description != ''">description,</if>
@@ -112,6 +123,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="owner != null and owner != ''">#{owner},</if>
             <if test="status != null and status != ''">#{status},</if>
             <if test="currentVersionId != null">#{currentVersionId},</if>
+            <if test="currentTrainVersionId != null">#{currentTrainVersionId},</if>
+            <if test="currentTestVersionId != null">#{currentTestVersionId},</if>
             <if test="callConfig != null and callConfig != ''">cast(#{callConfig} as jsonb),</if>
             <if test="tags != null and tags != ''">#{tags},</if>
             <if test="description != null and description != ''">#{description},</if>
@@ -139,6 +152,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="owner != null and owner != ''">owner = #{owner},</if>
             <if test="status != null and status != ''">status = #{status},</if>
             <if test="currentVersionId != null">current_version_id = #{currentVersionId},</if>
+            <if test="currentTrainVersionId != null">current_train_version_id = #{currentTrainVersionId},</if>
+            <if test="currentTestVersionId != null">current_test_version_id = #{currentTestVersionId},</if>
             <if test="callConfig != null and callConfig != ''">call_config = cast(#{callConfig} as jsonb),</if>
             <if test="tags != null and tags != ''">tags = #{tags},</if>
             <if test="description != null and description != ''">description = #{description},</if>
@@ -152,6 +167,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update mining_dataset
         set status = 'PURGED',
             current_version_id = null,
+            current_train_version_id = null,
+            current_test_version_id = null,
             storage_location = null,
             updated_time = current_timestamp
         where id = #{id}
