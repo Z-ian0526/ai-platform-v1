@@ -1,6 +1,5 @@
 package com.ruoyi.mining.service.impl;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -74,7 +73,7 @@ public class MiningFoundationServiceImpl implements IMiningFoundationService
         List<Long> trainingAlgorithmCounts = new ArrayList<>();
 
         LocalDate today = LocalDate.now();
-        LocalDate startDate = today.minusWeeks(1).with(DayOfWeek.MONDAY);
+        LocalDate startDate = today.minusDays(TREND_DAYS - 1);
 
         for (int i = 0; i < TREND_DAYS; i++)
         {
@@ -93,9 +92,18 @@ public class MiningFoundationServiceImpl implements IMiningFoundationService
             for (int i = 0; i < TREND_DAYS; i++)
             {
                 LocalDate trendDate = startDate.plusDays(i);
-                datasetCounts.add(countOrZero(() -> miningAgentMapper.countDatasetsBefore(trendDate.plusDays(1).atStartOfDay())));
-                modelCounts.add(countOrZero(() -> miningAgentMapper.countModelsBefore(trendDate.plusDays(1).atStartOfDay())));
-                trainingAlgorithmCounts.add(countOrZero(() -> miningAgentMapper.countTrainingAlgorithmsBefore(trendDate.plusDays(1).atStartOfDay())));
+                if (trendDate.equals(today))
+                {
+                    datasetCounts.add(datasetCount == null ? 0L : datasetCount);
+                    modelCounts.add(modelCount == null ? 0L : modelCount);
+                    trainingAlgorithmCounts.add(trainingAlgorithmCount == null ? 0L : trainingAlgorithmCount);
+                }
+                else
+                {
+                    datasetCounts.add(countOrZero(() -> miningAgentMapper.countDatasetsBefore(trendDate.plusDays(1).atStartOfDay())));
+                    modelCounts.add(countOrZero(() -> miningAgentMapper.countModelsBefore(trendDate.plusDays(1).atStartOfDay())));
+                    trainingAlgorithmCounts.add(countOrZero(() -> miningAgentMapper.countTrainingAlgorithmsBefore(trendDate.plusDays(1).atStartOfDay())));
+                }
             }
         }
 

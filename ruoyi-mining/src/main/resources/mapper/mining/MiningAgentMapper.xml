@@ -7,37 +7,37 @@
 
     <!-- 统计数据集数（排除已归档/删除的） -->
     <select id="countDatasets" resultType="Long">
-        select count(*) from mining_dataset where status != 'DELETED'
+        select count(*) from mining_dataset where status not in ('DELETED', 'PURGED')
     </select>
 
     <!-- 统计模型数 -->
     <select id="countModels" resultType="Long">
-        select count(*) from mining_model where status != 'DELETED'
+        select count(*) from mining_model where status not in ('DELETED', 'PURGED')
     </select>
 
     <!-- 统计训练算法数 -->
     <select id="countTrainingAlgorithms" resultType="Long">
-        select count(*) from mining_training_algorithm where status != 'DELETED'
+        select count(*) from mining_training_algorithm where status not in ('DELETED', 'PURGED')
     </select>
 
     <!-- 统计指定时间前的数据集累计数 -->
     <select id="countDatasetsBefore" resultType="Long">
         select count(*) from mining_dataset
-        where status != 'DELETED'
+        where status not in ('DELETED', 'PURGED')
           and created_time &lt; #{endTime}
     </select>
 
     <!-- 统计指定时间前的模型累计数 -->
     <select id="countModelsBefore" resultType="Long">
         select count(*) from mining_model
-        where status != 'DELETED'
+        where status not in ('DELETED', 'PURGED')
           and created_time &lt; #{endTime}
     </select>
 
     <!-- 统计指定时间前的训练算法累计数 -->
     <select id="countTrainingAlgorithmsBefore" resultType="Long">
         select count(*) from mining_training_algorithm
-        where status != 'DELETED'
+        where status not in ('DELETED', 'PURGED')
           and created_time &lt; #{endTime}
     </select>
 
@@ -53,19 +53,19 @@
             left join (
                 select dataset_scene_id, count(*) as dataset_count
                 from mining_dataset
-                where status != 'DELETED'
+                where status not in ('DELETED', 'PURGED')
                 group by dataset_scene_id
             ) d on d.dataset_scene_id = s.id
             left join (
                 select dataset_scene_id, count(*) as model_count
                 from mining_model
-                where status != 'DELETED'
+                where status not in ('DELETED', 'PURGED')
                 group by dataset_scene_id
             ) m on m.dataset_scene_id = s.id
             left join (
                 select dataset_scene_id, count(*) as algorithm_count
                 from mining_training_algorithm
-                where status != 'DELETED'
+                where status not in ('DELETED', 'PURGED')
                 group by dataset_scene_id
             ) a on a.dataset_scene_id = s.id
         where s.category_type = 'SPECIALTY'
