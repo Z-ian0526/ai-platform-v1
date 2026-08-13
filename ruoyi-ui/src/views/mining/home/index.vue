@@ -10,26 +10,77 @@
           统一管理矿产数据集、模型包与场景应用，支撑 AI 找矿、采矿监测、页岩气预警等业务场景。
         </p>
       </div>
+
+      <div class="metric-grid">
+        <div
+          v-for="metric in metricCards"
+          :key="metric.key"
+          class="metric-card"
+          :style="{ '--metric-color': metric.color }"
+        >
+          <div class="metric-card-top">
+            <div class="metric-icon">
+              <i :class="metric.icon"></i>
+            </div>
+            <span class="metric-badge">{{ metric.badge }}</span>
+          </div>
+          <div class="metric-label">{{ metric.label }}</div>
+          <div class="metric-value">
+            {{ metric.value }}
+            <span>{{ metric.unit }}</span>
+          </div>
+          <div class="metric-foot">
+            <span>{{ metric.foot }}</span>
+            <strong>{{ metric.coverage }}</strong>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <section class="resource-specialty-section">
-      <div
-        v-for="card in resourceChartCards"
-        :key="card.key"
-        class="resource-card"
-      >
-        <div class="resource-card-head">
-          <div>
-            <div class="resource-card-title">{{ card.title }}</div>
-            <div class="resource-card-desc">{{ card.desc }}</div>
-          </div>
-          <div class="resource-card-total" :style="{ color: card.color }">{{ card.total }}</div>
+    <section class="insight-section">
+      <div class="section-head">
+        <div>
+          <h2>专业能力指标对比</h2>
+          <p>围绕智能体、数据集、推理模型、训练算法，实时观察各专业能力建设差异。</p>
         </div>
-        <div
-          :ref="card.ref"
-          class="resource-chart"
-          :style="{ minHeight: resourceChartHeight(card.names.length) + 'px' }"
-        ></div>
+        <div class="refresh-state">
+          <i class="el-icon-refresh"></i>
+          <span>每 10 秒刷新</span>
+        </div>
+      </div>
+
+      <div class="chart-layout">
+        <div class="chart-card chart-card-main">
+          <div class="chart-card-head">
+            <div>
+              <div class="chart-card-title">专业资源分布</div>
+              <div class="chart-card-desc">分组柱状图对比各专业四类能力资产。</div>
+            </div>
+          </div>
+          <div ref="barChart" class="chart-area chart-area-large"></div>
+        </div>
+
+        <div class="chart-stack">
+          <div class="chart-card">
+            <div class="chart-card-head">
+              <div>
+                <div class="chart-card-title">资源规模趋势</div>
+                <div class="chart-card-desc">折线图跟踪平台能力资产的近期增长。</div>
+              </div>
+            </div>
+            <div ref="lineChart" class="chart-area"></div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-card-head">
+              <div>
+                <div class="chart-card-title">综合能力画像</div>
+                <div class="chart-card-desc">雷达图展示各专业在四类指标上的均衡度。</div>
+              </div>
+            </div>
+            <div ref="radarChart" class="chart-area"></div>
+          </div>
+        </div>
       </div>
     </section>
   </div>
@@ -38,6 +89,15 @@
 <script>
 import * as echarts from 'echarts'
 import { getHomeSummary } from '@/api/mining/home'
+
+const RESOURCE_SERIES = [
+  { key: 'agentCount', name: '竞争智能体', color: '#7c3aed' },
+  { key: 'datasetCount', name: '高质量数据集', color: '#2f80ed' },
+  { key: 'modelCount', name: '推理模型', color: '#42b883' },
+  { key: 'algorithmCount', name: '训练算法', color: '#d08b2c' }
+]
+
+const FALLBACK_SPECIALTIES = ['地质', '矿产', '遥感', '测绘', '安全', '环境']
 
 export default {
   name: 'MiningHome',
@@ -66,42 +126,79 @@ export default {
     }
   },
   computed: {
-    resourceChartCards() {
+    specialties() {
       const stats = this.summary.resourceSpecialtyStats || {}
+      const names = (stats.specialtyNames || []).filter(Boolean)
+      return names.length ? names : FALLBACK_SPECIALTIES
+    },
+    specialtyRows() {
+      const stats = this.summary.resourceSpecialtyStats || {}
+      return this.specialties.map((name, index) => {
+        const datasetCount = this.countAt(stats.datasetCounts, index)
+        const modelCount = this.countAt(stats.modelCounts, index)
+        const algorithmCount = this.countAt(stats.trainingAlgorithmCounts, index)
+        const agentCount = this.mockAgentCount(name, index, datasetCount, modelCount, algorithmCount)
+        return {
+          name,
+          agentCount,
+          datasetCount,
+          modelCount,
+          algorithmCount
+        }
+      })
+    },
+    metricCards() {
+      const agentTotal = this.sumCounts(this.specialtyRows.map(item => item.agentCount))
+      const datasetTotal = this.summary.datasetCount || this.sumCounts(this.specialtyRows.map(item => item.datasetCount))
+      const modelTotal = this.summary.modelCount || this.sumCounts(this.specialtyRows.map(item => item.modelCount))
+      const algorithmTotal = this.summary.trainingAlgorithmCount || this.sumCounts(this.specialtyRows.map(item => item.algorithmCount))
+      const coverageText = this.specialties.length + ' 个专业'
       return [
         {
+          key: 'agent',
+          label: '竞争智能体数量',
+          value: agentTotal,
+          unit: '个',
+          color: '#7c3aed',
+          icon: 'el-icon-s-grid',
+          badge: '模拟数据',
+          foot: '专业覆盖',
+          coverage: coverageText
+        },
+        {
           key: 'dataset',
-          ref: 'datasetChart',
-          title: '高质量数据集',
-          desc: '按专业统计当前可用数据集资产。',
+          label: '高质量数据集数量',
+          value: datasetTotal,
+          unit: '套',
           color: '#2f80ed',
-          dataKey: 'datasetCounts',
-          total: 0
+          icon: 'el-icon-coin',
+          badge: '实时汇总',
+          foot: '专业覆盖',
+          coverage: this.coverageText('datasetCount')
         },
         {
           key: 'model',
-          ref: 'modelChart',
-          title: '推理模型部署',
-          desc: '按专业统计当前推理模型资产。',
+          label: '推理模型数量',
+          value: modelTotal,
+          unit: '个',
           color: '#42b883',
-          dataKey: 'modelCounts',
-          total: 0
+          icon: 'el-icon-cpu',
+          badge: '部署资产',
+          foot: '专业覆盖',
+          coverage: this.coverageText('modelCount')
         },
         {
           key: 'algorithm',
-          ref: 'algorithmChart',
-          title: '训练算法管理',
-          desc: '按专业统计当前训练算法包。',
+          label: '算法数量',
+          value: algorithmTotal,
+          unit: '个',
           color: '#d08b2c',
-          dataKey: 'trainingAlgorithmCounts',
-          total: 0
+          icon: 'el-icon-s-operation',
+          badge: '训练能力',
+          foot: '专业覆盖',
+          coverage: this.coverageText('algorithmCount')
         }
-      ].map(card => ({
-        ...card,
-        names: stats.specialtyNames || [],
-        values: stats[card.dataKey] || [],
-        total: this.sumCounts(stats[card.dataKey])
-      }))
+      ]
     }
   },
   mounted() {
@@ -138,17 +235,17 @@ export default {
       })
     },
     initCharts() {
-      this.resourceChartCards.forEach(card => {
-        const el = this.chartRef(card.ref)
-        if (el && !this.charts[card.key]) {
-          this.charts[card.key] = echarts.init(el)
+      const refs = {
+        bar: this.$refs.barChart,
+        line: this.$refs.lineChart,
+        radar: this.$refs.radarChart
+      }
+      Object.keys(refs).forEach(key => {
+        if (refs[key] && !this.charts[key]) {
+          this.charts[key] = echarts.init(refs[key])
         }
       })
       this.renderCharts()
-    },
-    chartRef(ref) {
-      const value = this.$refs[ref]
-      return Array.isArray(value) ? value[0] : value
     },
     resizeChart() {
       Object.keys(this.charts).forEach(key => {
@@ -158,34 +255,37 @@ export default {
       })
     },
     renderCharts() {
-      this.resourceChartCards.forEach(card => {
-        if (this.charts[card.key]) {
-          this.renderSpecialtyChart(this.charts[card.key], card)
-        }
-      })
+      if (this.charts.bar) {
+        this.renderBarChart()
+      }
+      if (this.charts.line) {
+        this.renderLineChart()
+      }
+      if (this.charts.radar) {
+        this.renderRadarChart()
+      }
     },
-    renderSpecialtyChart(chart, card) {
-      const rawNames = card.names || []
-      const names = rawNames.length ? rawNames : ['暂无专业']
-      const rawValues = card.values || []
-      const values = rawNames.length ? names.map((_, index) => Number(rawValues[index] || 0)) : [0]
-      const maxValue = Math.max.apply(null, values.concat([1]))
-      const rotate = names.length > 3 ? 30 : 0
-      chart.setOption({
-        color: [card.color],
+    renderBarChart() {
+      const names = this.specialtyRows.map(item => item.name)
+      const rotate = names.length > 4 ? 28 : 0
+      this.charts.bar.setOption({
+        color: RESOURCE_SERIES.map(item => item.color),
         tooltip: {
           trigger: 'axis',
-          axisPointer: { type: 'shadow' },
-          formatter(params) {
-            const item = params && params.length ? params[0] : null
-            return item ? item.name + '<br/>' + card.title + '：' + (item.value || 0) : ''
-          }
+          axisPointer: { type: 'shadow' }
+        },
+        legend: {
+          top: 6,
+          right: 10,
+          itemWidth: 10,
+          itemHeight: 10,
+          textStyle: { color: '#667085', fontSize: 12 }
         },
         grid: {
-          top: 26,
-          left: 42,
+          top: 52,
+          left: 34,
           right: 18,
-          bottom: rotate ? 72 : 42,
+          bottom: rotate ? 72 : 38,
           containLabel: true
         },
         xAxis: {
@@ -194,11 +294,10 @@ export default {
           axisTick: { show: false },
           axisLine: { lineStyle: { color: '#d7dee9' } },
           axisLabel: {
-            color: '#5f6b7a',
-            fontSize: 11,
             interval: 0,
             rotate,
-            hideOverlap: false,
+            color: '#5f6b7a',
+            fontSize: 11,
             width: 76,
             overflow: 'break'
           }
@@ -206,43 +305,146 @@ export default {
         yAxis: {
           type: 'value',
           minInterval: 1,
-          max: Math.max(Math.ceil(maxValue * 1.25), maxValue + 1),
           splitLine: { lineStyle: { color: '#edf1f6' } },
           axisLabel: { color: '#7b8496', fontSize: 11 }
         },
+        series: RESOURCE_SERIES.map(item => ({
+          name: item.name,
+          type: 'bar',
+          barMaxWidth: 18,
+          data: this.specialtyRows.map(row => row[item.key]),
+          itemStyle: {
+            borderRadius: [5, 5, 0, 0]
+          }
+        }))
+      }, true)
+      this.$nextTick(() => this.charts.bar.resize())
+    },
+    renderLineChart() {
+      const trend = this.summary.resourceTrend || {}
+      const dates = (trend.dates || []).length ? trend.dates : ['D-6', 'D-5', 'D-4', 'D-3', 'D-2', 'D-1', '今日']
+      const agentSeries = this.mockTrendSeries(this.sumCounts(this.specialtyRows.map(item => item.agentCount)), dates.length)
+      this.charts.line.setOption({
+        color: RESOURCE_SERIES.map(item => item.color),
+        tooltip: { trigger: 'axis' },
+        legend: {
+          top: 2,
+          right: 6,
+          itemWidth: 10,
+          itemHeight: 10,
+          textStyle: { color: '#667085', fontSize: 11 }
+        },
+        grid: {
+          top: 46,
+          left: 30,
+          right: 14,
+          bottom: 28,
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          boundaryGap: false,
+          data: dates,
+          axisTick: { show: false },
+          axisLine: { lineStyle: { color: '#d7dee9' } },
+          axisLabel: { color: '#7b8496', fontSize: 10 }
+        },
+        yAxis: {
+          type: 'value',
+          minInterval: 1,
+          splitLine: { lineStyle: { color: '#edf1f6' } },
+          axisLabel: { color: '#7b8496', fontSize: 10 }
+        },
+        series: [
+          this.lineSeries('竞争智能体', agentSeries),
+          this.lineSeries('高质量数据集', this.normalizeTrend(trend.datasetCounts, this.summary.datasetCount, dates.length)),
+          this.lineSeries('推理模型', this.normalizeTrend(trend.modelCounts, this.summary.modelCount, dates.length)),
+          this.lineSeries('训练算法', this.normalizeTrend(trend.trainingAlgorithmCounts, this.summary.trainingAlgorithmCount, dates.length))
+        ]
+      }, true)
+      this.$nextTick(() => this.charts.line.resize())
+    },
+    renderRadarChart() {
+      const maxMap = RESOURCE_SERIES.reduce((map, item) => {
+        map[item.key] = Math.max.apply(null, this.specialtyRows.map(row => row[item.key]).concat([1]))
+        return map
+      }, {})
+      const rows = this.specialtyRows.slice(0, 5)
+      this.charts.radar.setOption({
+        color: ['#0f766e', '#2f80ed', '#7c3aed', '#d08b2c', '#ef4444'],
+        tooltip: {},
+        legend: {
+          top: 0,
+          right: 4,
+          itemWidth: 10,
+          itemHeight: 10,
+          textStyle: { color: '#667085', fontSize: 11 }
+        },
+        radar: {
+          radius: '62%',
+          center: ['45%', '56%'],
+          splitNumber: 4,
+          axisName: { color: '#5f6b7a', fontSize: 11 },
+          splitLine: { lineStyle: { color: '#e8edf5' } },
+          splitArea: {
+            areaStyle: {
+              color: ['rgba(15,118,110,.04)', 'rgba(47,128,237,.03)']
+            }
+          },
+          axisLine: { lineStyle: { color: '#d8e0eb' } },
+          indicator: RESOURCE_SERIES.map(item => ({
+            name: item.name,
+            max: Math.max(maxMap[item.key], 5)
+          }))
+        },
         series: [
           {
-            name: card.title,
-            type: 'bar',
-            data: values,
-            barMaxWidth: 30,
-            barMinHeight: 2,
-            label: {
-              show: true,
-              position: 'top',
-              color: card.color,
-              fontSize: 12,
-              fontWeight: 700,
-              formatter: '{c}'
-            },
-            itemStyle: {
-              borderRadius: [5, 5, 0, 0],
-              color: card.color,
-              opacity: 0.9
-            }
+            type: 'radar',
+            symbol: 'circle',
+            symbolSize: 4,
+            data: rows.map(row => ({
+              name: row.name,
+              value: RESOURCE_SERIES.map(item => row[item.key])
+            }))
           }
         ]
       }, true)
-      this.$nextTick(() => chart.resize())
+      this.$nextTick(() => this.charts.radar.resize())
     },
-    resourceChartHeight(count) {
-      if (count <= 2) {
-        return 320
+    lineSeries(name, data) {
+      return {
+        name,
+        type: 'line',
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 5,
+        data,
+        lineStyle: { width: 3 },
+        areaStyle: { opacity: 0.08 }
       }
-      if (count <= 6) {
-        return 340
+    },
+    normalizeTrend(values, total, length) {
+      if (values && values.length) {
+        return values.slice(-length).map(item => Number(item || 0))
       }
-      return Math.min(460, 340 + (count - 6) * 18)
+      return this.mockTrendSeries(Number(total || 0), length)
+    },
+    mockTrendSeries(total, length) {
+      const value = Number(total || 0)
+      const steps = [6, 5, 4, 3, 2, 1, 0]
+      return Array.from({ length }, (_, index) => Math.max(value - (steps[index] || 0), 0))
+    },
+    mockAgentCount(name, index, datasetCount, modelCount, algorithmCount) {
+      const seed = String(name || '').split('').reduce((total, char) => total + char.charCodeAt(0), 0)
+      const base = (seed + index * 3) % 4
+      return Math.max(2, base + Number(datasetCount > 0) + Number(modelCount > 0) + Number(algorithmCount > 0) + 2)
+    },
+    coverageText(key) {
+      const count = this.specialtyRows.filter(item => Number(item[key] || 0) > 0).length
+      return count + '/' + this.specialties.length + ' 个专业'
+    },
+    countAt(values, index) {
+      return Number((values || [])[index] || 0)
     },
     sumCounts(values) {
       return (values || []).reduce((total, value) => total + Number(value || 0), 0)
@@ -256,21 +458,23 @@ export default {
   min-height: calc(100vh - 84px);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   padding: 16px 20px 20px;
   box-sizing: border-box;
-  background: #f5f7fb;
+  background: #f4f7f9;
 }
 
 .hero-section {
   flex: 0 0 auto;
-  display: block;
-  padding: 22px 28px;
-  border: 1px solid #e6eaf2;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 22px 28px 24px;
+  border: 1px solid #e4ebef;
   border-radius: 12px;
   background:
-    radial-gradient(circle at 82% 12%, rgba(101, 84, 232, .18), transparent 30%),
-    linear-gradient(135deg, #ffffff 0%, #f5f7ff 55%, #eef8ff 100%);
+    radial-gradient(circle at 80% 16%, rgba(15, 118, 110, .12), transparent 28%),
+    linear-gradient(135deg, #ffffff 0%, #f7fbfb 58%, #eef7f4 100%);
   box-shadow: 0 12px 28px rgba(31, 42, 68, .06);
 }
 
@@ -287,93 +491,244 @@ export default {
   width: fit-content;
   padding: 5px 10px;
   border-radius: 999px;
-  background: rgba(101, 84, 232, .1);
-  color: #6554e8;
+  border: 1px solid rgba(15, 118, 110, .18);
+  background: rgba(15, 118, 110, .08);
+  color: #0f766e;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .hero-main h1 {
   margin: 14px 0 8px;
-  color: #1f2a44;
+  color: #132a2d;
   font-size: 27px;
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .hero-main p {
-  max-width: 780px;
+  max-width: 800px;
   margin: 0;
   color: #667085;
   font-size: 14px;
   line-height: 1.8;
 }
 
-.resource-specialty-section {
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.metric-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(15, 118, 110, .1);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .78)),
+    linear-gradient(135deg, rgba(15, 118, 110, .08), rgba(47, 128, 237, .04));
+  box-shadow: 0 8px 18px rgba(31, 42, 68, .05);
+  position: relative;
+  overflow: hidden;
+}
+
+.metric-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 100%;
+  background: var(--metric-color);
+}
+
+.metric-card-top,
+.metric-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.metric-icon {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--metric-color);
+  background: rgba(255, 255, 255, .9);
+  box-shadow: inset 0 0 0 1px rgba(15, 118, 110, .08);
+  font-size: 18px;
+}
+
+.metric-badge {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, .08);
+  color: #476064;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.metric-label {
+  margin-top: 15px;
+  color: #43535a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.metric-value {
+  margin-top: 8px;
+  color: #14272b;
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 800;
+  font-family: Arial, "Helvetica Neue", sans-serif;
+}
+
+.metric-value span {
+  margin-left: 4px;
+  color: #667085;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.metric-foot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #edf1f6;
+  color: #7b8496;
+  font-size: 12px;
+}
+
+.metric-foot strong {
+  color: var(--metric-color);
+  font-weight: 800;
+}
+
+.insight-section {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.section-head h2 {
+  margin: 0;
+  color: #14272b;
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 800;
+}
+
+.section-head p {
+  margin: 6px 0 0;
+  color: #667085;
+  font-size: 13px;
+}
+
+.refresh-state {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid #dfe7ee;
+  border-radius: 999px;
+  color: #60727a;
+  background: #fff;
+  font-size: 12px;
+}
+
+.chart-layout {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr);
   gap: 18px;
 }
 
-.resource-card {
+.chart-stack {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.chart-card {
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 18px;
-  border: 1px solid #e6eaf2;
+  padding: 16px;
+  border: 1px solid #e3e9ef;
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 8px 20px rgba(31, 42, 68, .05);
 }
 
-.resource-card-head {
+.chart-card-head {
   flex: 0 0 auto;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
-.resource-card-title {
+.chart-card-title {
   color: #1f2a44;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.resource-card-desc {
-  margin-top: 6px;
-  color: #667085;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.resource-card-total {
-  flex: 0 0 auto;
-  font-size: 26px;
-  line-height: 1;
+  font-size: 15px;
   font-weight: 800;
 }
 
-.resource-chart {
-  flex: 1 1 auto;
-  min-height: 320px;
-  width: 100%;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .68);
-  border: 1px solid rgba(47, 128, 237, .08);
+.chart-card-desc {
+  margin-top: 5px;
+  color: #667085;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-@media (max-width: 1200px) {
-  .home-container {
-    min-height: auto;
+.chart-area {
+  flex: 1 1 auto;
+  min-height: 230px;
+  width: 100%;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fff, #fbfdff);
+}
+
+.chart-area-large {
+  min-height: 500px;
+}
+
+@media (max-width: 1280px) {
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .resource-specialty-section {
+  .chart-layout {
     grid-template-columns: 1fr;
+  }
+
+  .chart-stack {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+  }
+
+  .chart-area-large {
+    min-height: 380px;
   }
 }
 
@@ -391,7 +746,18 @@ export default {
     font-size: 23px;
   }
 
-  .resource-chart {
+  .metric-grid,
+  .chart-stack {
+    grid-template-columns: 1fr;
+  }
+
+  .section-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .chart-area,
+  .chart-area-large {
     min-height: 300px;
   }
 }
