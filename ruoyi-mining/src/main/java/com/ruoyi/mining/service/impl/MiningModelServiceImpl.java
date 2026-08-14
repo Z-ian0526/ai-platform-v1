@@ -75,6 +75,7 @@ public class MiningModelServiceImpl implements IMiningModelService
     private static final String SOURCE_TYPE_ALGORITHM_ARTIFACT = MiningConstants.SOURCE_TYPE_ALGORITHM_ARTIFACT;
     private static final String DEFAULT_HEALTH_PATH = "/health";
     private static final String IMAGE_STATUS_PENDING_IMPORT = "PENDING_IMPORT";
+    private static final String MODEL_CONTAINER_WORK_DIR = "/workspace";
     private final RestTemplate runtimeHealthRestTemplate = createRuntimeHealthRestTemplate();
 
     @Autowired
@@ -1154,12 +1155,18 @@ public class MiningModelServiceImpl implements IMiningModelService
     }
     private String normalizeContainerPath(String path)
     {
-        String value = path == null || path.trim().isEmpty() ? "/" : path.trim();
+        String value = path == null || path.trim().isEmpty() || "/".equals(path.trim())
+                ? MODEL_CONTAINER_WORK_DIR : path.trim();
         if (!value.startsWith("/") || value.startsWith("//") || value.contains("\r") || value.contains("\n"))
         {
             throw new ServiceException("Container path must be an absolute path");
         }
-        return value.length() > 1 && value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
+        value = value.length() > 1 && value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
+        if (!MODEL_CONTAINER_WORK_DIR.equals(value) && !value.startsWith(MODEL_CONTAINER_WORK_DIR + "/"))
+        {
+            throw new ServiceException("Only model workspace files can be browsed");
+        }
+        return value;
     }
 
     private Long parseLong(String value)

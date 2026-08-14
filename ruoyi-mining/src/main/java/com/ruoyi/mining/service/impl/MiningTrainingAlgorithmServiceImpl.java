@@ -123,7 +123,7 @@ public class MiningTrainingAlgorithmServiceImpl implements IMiningTrainingAlgori
         algorithm.setDatasetSceneId(datasetSceneId);
         algorithm.setAlgorithmType(algorithmType);
         algorithm.setDatasetType(datasetType);
-        algorithm.setFramework(!StringUtils.isEmpty(manifest.getFramework()) ? manifest.getFramework() : framework);
+        algorithm.setFramework(!StringUtils.isEmpty(framework) ? framework : manifest.getFramework());
         algorithm.setVersionNo(versionNo);
         algorithm.setPackageFileId(record.getId());
         algorithm.setImageStatus(MiningConstants.TRAINING_IMAGE_PENDING);

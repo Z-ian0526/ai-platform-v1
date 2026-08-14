@@ -113,6 +113,13 @@ export function getVersionFileBlob(datasetId, versionId, fileTreeId) {
   })
 }
 
+export function getVersionFileContentUrl(datasetId, versionId, fileTreeId) {
+  return request({
+    url: '/mining/dataset/' + datasetId + '/versions/' + versionId + '/files/' + fileTreeId + '/content-url',
+    method: 'get'
+  })
+}
+
 export function getVersionDownloadUrl(datasetId, versionId) {
   return process.env.VUE_APP_BASE_API + '/mining/dataset/' + datasetId
     + '/versions/' + versionId + '/download'

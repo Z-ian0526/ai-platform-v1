@@ -1,0 +1,90 @@
+<h2>首页架构调整：三种布局方向</h2>
+<p class="subtitle">红圈里的标题和说明文案保持不变；右侧/下方改成按“专业”实时对比资源数。</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div style="border:1px solid #dfe6ef;border-radius:10px;padding:14px;background:#f8fbff;">
+        <div style="display:grid;grid-template-columns:1fr 420px;gap:14px;align-items:stretch;">
+          <div style="display:flex;flex-direction:column;justify-content:center;min-height:210px;">
+            <div style="width:120px;height:24px;border-radius:14px;background:#dff4f0;margin-bottom:20px;"></div>
+            <div style="height:32px;width:72%;background:#111827;border-radius:4px;margin-bottom:12px;"></div>
+            <div style="height:16px;width:64%;background:#8b98a8;border-radius:4px;"></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr;gap:10px;">
+            <div style="height:86px;border:1px solid #dce5f0;border-radius:8px;background:#fff;padding:10px;">
+              <div style="font-weight:700;margin-bottom:8px;">高质量数据集</div>
+              <div style="display:flex;gap:8px;align-items:end;height:38px;">
+                <span style="height:34px;width:18px;background:#2f80ed"></span><span style="height:24px;width:18px;background:#2f80ed"></span><span style="height:31px;width:18px;background:#2f80ed"></span><span style="height:18px;width:18px;background:#2f80ed"></span>
+              </div>
+            </div>
+            <div style="height:86px;border:1px solid #dce5f0;border-radius:8px;background:#fff;padding:10px;">
+              <div style="font-weight:700;margin-bottom:8px;">推理模型部署</div>
+              <div style="display:flex;gap:8px;align-items:end;height:38px;">
+                <span style="height:18px;width:18px;background:#42b883"></span><span style="height:34px;width:18px;background:#42b883"></span><span style="height:22px;width:18px;background:#42b883"></span><span style="height:29px;width:18px;background:#42b883"></span>
+              </div>
+            </div>
+            <div style="height:86px;border:1px solid #dce5f0;border-radius:8px;background:#fff;padding:10px;">
+              <div style="font-weight:700;margin-bottom:8px;">训练算法管理</div>
+              <div style="display:flex;gap:8px;align-items:end;height:38px;">
+                <span style="height:12px;width:18px;background:#d08b2c"></span><span style="height:20px;width:18px;background:#d08b2c"></span><span style="height:30px;width:18px;background:#d08b2c"></span><span style="height:16px;width:18px;background:#d08b2c"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. 右侧三图堆叠</h3>
+      <p>最贴近现有首页结构，标题区域几乎不动；右侧卡片换成三个小型专业对比条形图。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div style="border:1px solid #dfe6ef;border-radius:10px;padding:14px;background:#f8fbff;">
+        <div style="min-height:140px;display:flex;flex-direction:column;justify-content:center;">
+          <div style="width:120px;height:24px;border-radius:14px;background:#dff4f0;margin-bottom:20px;"></div>
+          <div style="height:32px;width:62%;background:#111827;border-radius:4px;margin-bottom:12px;"></div>
+          <div style="height:16px;width:55%;background:#8b98a8;border-radius:4px;"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px;">
+          <div style="height:126px;border:1px solid #dce5f0;border-radius:8px;background:#fff;padding:10px;"><b>高质量数据集</b><div style="display:flex;gap:8px;align-items:end;height:78px;margin-top:8px;"><span style="height:58px;width:18px;background:#2f80ed"></span><span style="height:40px;width:18px;background:#2f80ed"></span><span style="height:66px;width:18px;background:#2f80ed"></span><span style="height:32px;width:18px;background:#2f80ed"></span></div></div>
+          <div style="height:126px;border:1px solid #dce5f0;border-radius:8px;background:#fff;padding:10px;"><b>推理模型部署</b><div style="display:flex;gap:8px;align-items:end;height:78px;margin-top:8px;"><span style="height:34px;width:18px;background:#42b883"></span><span style="height:64px;width:18px;background:#42b883"></span><span style="height:42px;width:18px;background:#42b883"></span><span style="height:52px;width:18px;background:#42b883"></span></div></div>
+          <div style="height:126px;border:1px solid #dce5f0;border-radius:8px;background:#fff;padding:10px;"><b>训练算法管理</b><div style="display:flex;gap:8px;align-items:end;height:78px;margin-top:8px;"><span style="height:22px;width:18px;background:#d08b2c"></span><span style="height:36px;width:18px;background:#d08b2c"></span><span style="height:58px;width:18px;background:#d08b2c"></span><span style="height:28px;width:18px;background:#d08b2c"></span></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. 标题在上，三图横排</h3>
+      <p>更像专业数据驾驶舱，三类资源并列可比；但首屏会把智能体卡片往下推一些。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div style="border:1px solid #dfe6ef;border-radius:10px;padding:14px;background:#f8fbff;">
+        <div style="display:grid;grid-template-columns:1fr 520px;gap:14px;">
+          <div style="display:flex;flex-direction:column;justify-content:center;">
+            <div style="width:120px;height:24px;border-radius:14px;background:#dff4f0;margin-bottom:20px;"></div>
+            <div style="height:32px;width:82%;background:#111827;border-radius:4px;margin-bottom:12px;"></div>
+            <div style="height:16px;width:68%;background:#8b98a8;border-radius:4px;"></div>
+          </div>
+          <div style="height:250px;border:1px solid #dce5f0;border-radius:8px;background:#fff;padding:12px;">
+            <b>专业资源对比总览</b>
+            <div style="display:grid;grid-template-columns:90px 1fr;gap:9px;margin-top:14px;font-size:12px;">
+              <span>遥感监测</span><span style="background:linear-gradient(90deg,#2f80ed 70%,transparent 70%);height:16px"></span>
+              <span>智能采矿</span><span style="background:linear-gradient(90deg,#42b883 55%,transparent 55%);height:16px"></span>
+              <span>地灾预警</span><span style="background:linear-gradient(90deg,#d08b2c 38%,transparent 38%);height:16px"></span>
+              <span>矿山安全</span><span style="background:linear-gradient(90deg,#2f80ed 62%,#42b883 62%,#42b883 82%,#d08b2c 82%);height:16px"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. 单图多系列总览</h3>
+      <p>一个图同时比较三类资源，视觉更紧凑；但不符合“要有三个如例图的条形图”的表达。</p>
+    </div>
+  </div>
+</div>

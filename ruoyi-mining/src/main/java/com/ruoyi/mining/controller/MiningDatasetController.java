@@ -1,15 +1,24 @@
 package com.ruoyi.mining.controller;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.mining.mapper.MiningDatasetVersionFileTreeMapper;
 import com.ruoyi.mining.mapper.MiningDatasetVersionMapper;
 import com.ruoyi.mining.service.IOssService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,6 +54,11 @@ import com.ruoyi.mining.service.MiningDatasetPreviewService;
 public class MiningDatasetController extends BaseController
 {
     private static final Logger log = LoggerFactory.getLogger(MiningDatasetController.class);
+    private static final int PREVIEW_URL_EXPIRE_SECONDS = 1800;
+    private static final String PREVIEW_TOKEN_ALGORITHM = "HmacSHA256";
+
+    @Value("${token.secret}")
+    private String tokenSecret;
 
     @Autowired
     private com.ruoyi.mining.service.IMiningFileRecordService miningFileRecordService;
@@ -450,13 +464,67 @@ public class MiningDatasetController extends BaseController
         }
     }
 
-    /** Inline file content for dataset preview */
+    /** Signed media URL for native image/audio/video preview */
     @PreAuthorize("@ss.hasPermi('mining:dataset:query')")
+    @GetMapping("/{id}/versions/{versionId}/files/{fileTreeId}/content-url")
+    public AjaxResult previewFileContentUrl(@PathVariable Long id, @PathVariable Long versionId,
+                                            @PathVariable Long fileTreeId)
+    {
+        MiningDatasetVersion version = miningDatasetVersionService.selectVersion(versionId);
+        MiningDatasetVersionFileTree node = fileTreeMapper.selectById(fileTreeId);
+        if (version == null || !id.equals(version.getDatasetId()) || node == null
+                || !"FILE".equals(node.getEntryType()) || !versionId.equals(node.getVersionId()))
+        {
+            return error("File does not exist");
+        }
+        if (!isObjectAvailable(node.getObjectKey()))
+        {
+            return error("File is not available");
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        String presignedUrl = null;
+        try
+        {
+            presignedUrl = ossService.presignedUrl(node.getObjectKey(), PREVIEW_URL_EXPIRE_SECONDS);
+        }
+        catch (Exception e)
+        {
+            log.debug("Object storage presigned URL is not available: {}", e.getMessage());
+        }
+
+        if (presignedUrl != null && !presignedUrl.trim().isEmpty())
+        {
+            result.put("url", presignedUrl);
+            result.put("proxy", false);
+        }
+        else
+        {
+            long expiresAt = System.currentTimeMillis() + PREVIEW_URL_EXPIRE_SECONDS * 1000L;
+            String token = signPreviewToken(id, versionId, fileTreeId, expiresAt);
+            result.put("url", "/mining/dataset/" + id + "/versions/" + versionId
+                    + "/files/" + fileTreeId + "/content?expires=" + expiresAt + "&previewToken=" + token);
+            result.put("proxy", true);
+        }
+        result.put("expiresIn", PREVIEW_URL_EXPIRE_SECONDS);
+        return success(result);
+    }
+
+    /** Inline file content for dataset preview */
+    @Anonymous
     @GetMapping("/{id}/versions/{versionId}/files/{fileTreeId}/content")
     public void previewFileContent(@PathVariable Long id, @PathVariable Long versionId,
                                     @PathVariable Long fileTreeId,
+                                    @RequestParam(value = "expires", required = false) Long expires,
+                                    @RequestParam(value = "previewToken", required = false) String previewToken,
+                                    jakarta.servlet.http.HttpServletRequest request,
                                     jakarta.servlet.http.HttpServletResponse response)
     {
+        if (!isValidPreviewToken(id, versionId, fileTreeId, expires, previewToken))
+        {
+            response.setStatus(403);
+            return;
+        }
         MiningDatasetVersion version = miningDatasetVersionService.selectVersion(versionId);
         MiningDatasetVersionFileTree node = fileTreeMapper.selectById(fileTreeId);
         if (version == null || !id.equals(version.getDatasetId()) || node == null
@@ -473,17 +541,7 @@ public class MiningDatasetController extends BaseController
         try (InputStream input = ossService.download(node.getObjectKey()))
         {
             String mime = resolvePreviewMimeType(node);
-            response.setContentType(mime);
-            if (node.getFileSize() != null)
-            {
-                response.setContentLengthLong(node.getFileSize());
-            }
-            response.setHeader("Accept-Ranges", "bytes");
-            response.setHeader("Content-Disposition",
-                    "inline; filename=\"" +
-                    java.net.URLEncoder.encode(node.getEntryName(), "UTF-8") + "\"");
-            org.apache.commons.io.IOUtils.copy(input, response.getOutputStream());
-            response.flushBuffer();
+            writeInlineContent(input, node, mime, request, response);
         }
         catch (Exception e)
         {
@@ -625,6 +683,166 @@ public class MiningDatasetController extends BaseController
         catch (Exception e)
         {
             return false;
+        }
+    }
+
+    private String signPreviewToken(Long datasetId, Long versionId, Long fileTreeId, long expiresAt)
+    {
+        return hmacPreviewPayload(previewPayload(datasetId, versionId, fileTreeId, expiresAt));
+    }
+
+    private boolean isValidPreviewToken(Long datasetId, Long versionId, Long fileTreeId,
+                                        Long expiresAt, String previewToken)
+    {
+        if (expiresAt == null || previewToken == null || previewToken.trim().isEmpty())
+        {
+            return false;
+        }
+        if (expiresAt < System.currentTimeMillis())
+        {
+            return false;
+        }
+        String expected = signPreviewToken(datasetId, versionId, fileTreeId, expiresAt);
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                previewToken.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String previewPayload(Long datasetId, Long versionId, Long fileTreeId, long expiresAt)
+    {
+        return datasetId + ":" + versionId + ":" + fileTreeId + ":" + expiresAt;
+    }
+
+    private String hmacPreviewPayload(String payload)
+    {
+        try
+        {
+            Mac mac = Mac.getInstance(PREVIEW_TOKEN_ALGORITHM);
+            mac.init(new SecretKeySpec(tokenSecret.getBytes(StandardCharsets.UTF_8),
+                    PREVIEW_TOKEN_ALGORITHM));
+            byte[] digest = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+        }
+        catch (Exception e)
+        {
+            throw new ServiceException("Failed to sign preview URL");
+        }
+    }
+
+    private void writeInlineContent(InputStream input, MiningDatasetVersionFileTree node, String mime,
+                                    jakarta.servlet.http.HttpServletRequest request,
+                                    jakarta.servlet.http.HttpServletResponse response) throws Exception
+    {
+        long fileSize = node.getFileSize() == null ? -1L : node.getFileSize();
+        String filename = java.net.URLEncoder.encode(node.getEntryName(), "UTF-8");
+        response.setContentType(mime);
+        response.setHeader("Accept-Ranges", "bytes");
+        response.setHeader("Content-Disposition", "inline; filename=\"" + filename + "\"");
+
+        String range = request.getHeader("Range");
+        if (fileSize <= 0 || range == null || !range.startsWith("bytes="))
+        {
+            if (fileSize > 0)
+            {
+                response.setContentLengthLong(fileSize);
+            }
+            org.apache.commons.io.IOUtils.copy(input, response.getOutputStream());
+            response.flushBuffer();
+            return;
+        }
+
+        long[] bounds = parseRange(range, fileSize);
+        if (bounds == null)
+        {
+            response.setStatus(416);
+            response.setHeader("Content-Range", "bytes */" + fileSize);
+            return;
+        }
+
+        long start = bounds[0];
+        long end = bounds[1];
+        long length = end - start + 1;
+        response.setStatus(206);
+        response.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + fileSize);
+        response.setContentLengthLong(length);
+        copyRange(input, response.getOutputStream(), start, length);
+        response.flushBuffer();
+    }
+
+    private long[] parseRange(String range, long fileSize)
+    {
+        String spec = range.substring("bytes=".length()).trim();
+        int comma = spec.indexOf(',');
+        if (comma >= 0)
+        {
+            spec = spec.substring(0, comma);
+        }
+        int dash = spec.indexOf('-');
+        if (dash < 0)
+        {
+            return null;
+        }
+        try
+        {
+            String startText = spec.substring(0, dash).trim();
+            String endText = spec.substring(dash + 1).trim();
+            long start;
+            long end;
+            if (startText.isEmpty())
+            {
+                long suffixLength = Long.parseLong(endText);
+                if (suffixLength <= 0)
+                {
+                    return null;
+                }
+                start = Math.max(fileSize - suffixLength, 0);
+                end = fileSize - 1;
+            }
+            else
+            {
+                start = Long.parseLong(startText);
+                end = endText.isEmpty() ? fileSize - 1 : Long.parseLong(endText);
+            }
+            if (start < 0 || end < start || start >= fileSize)
+            {
+                return null;
+            }
+            return new long[] { start, Math.min(end, fileSize - 1) };
+        }
+        catch (NumberFormatException e)
+        {
+            return null;
+        }
+    }
+
+    private void copyRange(InputStream input, java.io.OutputStream output, long start, long length)
+            throws Exception
+    {
+        long skipped = 0;
+        while (skipped < start)
+        {
+            long current = input.skip(start - skipped);
+            if (current <= 0)
+            {
+                if (input.read() == -1)
+                {
+                    return;
+                }
+                current = 1;
+            }
+            skipped += current;
+        }
+
+        byte[] buffer = new byte[8192];
+        long remaining = length;
+        while (remaining > 0)
+        {
+            int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+            if (read == -1)
+            {
+                break;
+            }
+            output.write(buffer, 0, read);
+            remaining -= read;
         }
     }
 }

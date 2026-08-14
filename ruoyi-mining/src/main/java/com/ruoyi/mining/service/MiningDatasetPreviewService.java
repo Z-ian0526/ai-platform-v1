@@ -29,7 +29,7 @@ public class MiningDatasetPreviewService
     private static final int SAMPLE_TEXT_LINES   = 30;
     private static final int MAX_TABLE_ROWS      = 100;
     private static final int MAX_TABLE_COLUMNS   = 30;
-    private static final int MAX_FILE_TREE_RESPONSE_NODES = 2000;
+    private static final int MAX_FILE_TREE_RESPONSE_NODES = 500;
 
     @Autowired
     private IMiningDatasetVersionService versionService;

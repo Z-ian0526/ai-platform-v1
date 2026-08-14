@@ -1199,7 +1199,7 @@ export default {
     openContainerFiles(row) {
       if (!this.canViewContainerFiles(row)) return
       this.containerFileRow = row
-      this.containerFileCurrentPath = '/'
+      this.containerFileCurrentPath = '/workspace'
       this.containerFileTruncated = false
       this.containerFileTree = []
       this.containerFileTreeKey += 1
@@ -1209,7 +1209,7 @@ export default {
       this.containerFileRow = null
       this.containerFileTree = []
       this.containerFileTreeKey += 1
-      this.containerFileCurrentPath = '/'
+      this.containerFileCurrentPath = '/workspace'
       this.containerFileTruncated = false
       this.containerFileLoading = false
     },
@@ -1217,7 +1217,7 @@ export default {
       if (!this.containerFileRow) return
       this.containerFileTree = []
       this.containerFileTreeKey += 1
-      this.containerFileCurrentPath = '/'
+      this.containerFileCurrentPath = '/workspace'
       this.containerFileTruncated = false
 
     },
@@ -1226,7 +1226,7 @@ export default {
         resolve([])
         return
       }
-      const targetPath = node.level === 0 ? '/' : (node.data && node.data.path) || '/'
+      const targetPath = node.level === 0 ? '/workspace' : (node.data && node.data.path) || '/workspace'
       this.containerFileLoading = true
       getModelContainerFiles(this.containerFileRow.id, targetPath).then(res => {
         const data = res.data || {}

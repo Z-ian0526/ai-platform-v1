@@ -703,8 +703,20 @@ export default {
     openEdit(row) {
       this.algorithmFileList = []
       this.uploadErrorMessage = ''
-      this.uploadForm = Object.assign(this.defaultUploadForm(), row, { file: null })
+      this.uploadForm = Object.assign(this.defaultUploadForm(), row, {
+        framework: this.normalizeUploadFramework(row.framework),
+        file: null
+      })
       this.uploadOpen = true
+    },
+    normalizeUploadFramework(framework) {
+      const frameworkMap = {
+        ULTRALYTICS: 'PyTorch',
+        PYTORCH: 'PyTorch',
+        TENSORFLOW: 'TensorFlow',
+        PYTHON: 'Python'
+      }
+      return frameworkMap[framework] || framework || 'PyTorch'
     },
     handleAlgorithmFile(file, fileList) {
       this.uploadErrorMessage = ''

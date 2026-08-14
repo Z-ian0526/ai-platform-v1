@@ -203,8 +203,8 @@
           <div v-else class="single-preview-body">
             <template v-if="singlePreview.previewType === 'IMAGE'">
               <img
-                v-if="getSinglePreviewImageUrl(singlePreview.fileTreeId)"
-                :src="getSinglePreviewImageUrl(singlePreview.fileTreeId)"
+                v-if="singlePreviewUrl"
+                :src="singlePreviewUrl"
                 class="single-preview-image"
               />
               <div v-else class="single-preview-placeholder">图片加载中</div>
@@ -240,9 +240,9 @@
 
             <template v-else-if="singlePreview.previewType === 'AUDIO'">
               <audio
-                v-if="getSinglePreviewAudioUrl(singlePreview.fileTreeId)"
+                v-if="singlePreviewUrl"
                 ref="singlePreviewAudio"
-                :src="getSinglePreviewAudioUrl(singlePreview.fileTreeId)"
+                :src="singlePreviewUrl"
                 class="single-preview-audio"
                 controls
                 preload="metadata"
@@ -266,8 +266,8 @@
 
             <template v-else-if="singlePreview.previewType === 'VIDEO'">
               <video
-                v-if="getSinglePreviewVideoUrl(singlePreview.fileTreeId)"
-                :src="getSinglePreviewVideoUrl(singlePreview.fileTreeId)"
+                v-if="singlePreviewUrl"
+                :src="singlePreviewUrl"
                 class="single-preview-video"
                 controls
                 preload="metadata"
@@ -301,6 +301,7 @@ import {
   previewVersionFile,
   getVersionFileTree,
   rebuildDatasetPreview,
+  getVersionFileContentUrl,
   getVersionFileBlob,
   getVersionDownloadUrl,
   getVersionFileDownloadUrl
@@ -322,7 +323,7 @@ export default {
       rebuilding: false,
       fileTree: [],
       treeData: [],
-      fileNodeMap: {},
+      fileNodeMap: null,
       fileCount: 0,
       fileTreeLimited: false,
       returnedFileTreeNodes: 0,
@@ -342,6 +343,9 @@ export default {
       videoPreviewError: '',
       singlePreview: null,
       singleFileTreeId: null,
+      singlePreviewUrl: '',
+      singlePreviewLoading: false,
+      audioLastTimeUpdateAt: 0,
       treeProps: {
         children: 'children',
         label: 'label',
@@ -410,6 +414,7 @@ export default {
     }
   },
   created() {
+    this._fileNodeMap = new Map()
     this.datasetId = Number(this.$route.params.id)
     this.versionId = this.$route.query.versionId ? Number(this.$route.query.versionId) : null
     this.subsetFilter = this.$route.query.subsetType || 'ALL'
@@ -420,9 +425,6 @@ export default {
     window.addEventListener('resize', this.resizeTypePieChart)
   },
   beforeDestroy() {
-    this.clearImagePreviewUrls()
-    this.clearAudioPreviewUrls()
-    this.clearVideoPreviewUrls()
     window.removeEventListener('resize', this.resizeTypePieChart)
     if (this.typePieChart) {
       this.typePieChart.dispose()
@@ -483,17 +485,16 @@ export default {
     resetPreviewState() {
       this.singlePreview = null
       this.singleFileTreeId = null
+      this.singlePreviewUrl = ''
+      this.singlePreviewLoading = false
       this.fileTree = []
       this.treeData = []
-      this.fileNodeMap = {}
+      if (this._fileNodeMap) this._fileNodeMap.clear()
       this.fileCount = 0
       this.fileTreeLimited = false
       this.returnedFileTreeNodes = 0
       this.extensionStats = {}
       this.samples = {}
-      this.clearImagePreviewUrls()
-      this.clearAudioPreviewUrls()
-      this.clearVideoPreviewUrls()
       this.resetAudioPreviewState()
       this.videoPreviewError = ''
     },
@@ -514,7 +515,7 @@ export default {
           leaf: node.entryType !== 'DIR',
           children: []
       }
-      this.$set(this.fileNodeMap, item.id, item)
+      if (this._fileNodeMap) this._fileNodeMap.set(item.id, item)
       return item
     },
     loadTreeNode(node, resolve) {
@@ -586,24 +587,53 @@ export default {
     },
     openFilePreview(fileTreeId) {
       this.singleFileTreeId = fileTreeId
+      this.singlePreview = null
+      this.singlePreviewUrl = ''
+      this.singlePreviewLoading = true
       this.resetAudioPreviewState()
       this.videoPreviewError = ''
       previewVersionFile(this.datasetId, this.versionId, fileTreeId).then(res => {
+        if (this.singleFileTreeId !== fileTreeId) return
         this.singlePreview = res.data || {}
         if (this.singlePreview.previewType === 'IMAGE') {
-          this.ensureImagePreviewUrl(fileTreeId)
+          return this.loadSinglePreviewUrl(fileTreeId)
         } else if (this.singlePreview.previewType === 'AUDIO') {
-          this.ensureAudioPreviewUrl(fileTreeId)
+          this.$set(this.audioPreviewLoadingMap, fileTreeId, true)
+          return this.loadSinglePreviewUrl(fileTreeId)
         } else if (this.singlePreview.previewType === 'VIDEO') {
-          this.ensureVideoPreviewUrl(fileTreeId)
+          this.$set(this.videoPreviewLoadingMap, fileTreeId, true)
+          return this.loadSinglePreviewUrl(fileTreeId)
         }
+        this.singlePreviewLoading = false
       }).catch(() => {
+        this.singlePreviewLoading = false
         this.$message.warning('文件预览失败')
       })
     },
-    async loadImagePreviews() {
-      const images = this.sampleItems.filter(item => item.type === 'IMAGE')
-      await Promise.all(images.map(img => this.ensureImagePreviewUrl(img.fileTreeId)))
+    loadSinglePreviewUrl(fileTreeId) {
+      return getVersionFileContentUrl(this.datasetId, this.versionId, fileTreeId).then(res => {
+        if (this.singleFileTreeId !== fileTreeId) return
+        const data = res.data || {}
+        this.singlePreviewUrl = this.normalizePreviewUrl(data.url)
+      }).catch(() => {
+        if (this.singleFileTreeId !== fileTreeId) return
+        this.singlePreviewUrl = ''
+        if (this.singlePreview && this.singlePreview.previewType === 'AUDIO') {
+          this.audioPreviewError = 'audio load failed'
+        } else if (this.singlePreview && this.singlePreview.previewType === 'VIDEO') {
+          this.videoPreviewError = 'video load failed'
+        }
+      }).finally(() => {
+        if (this.singleFileTreeId === fileTreeId) this.singlePreviewLoading = false
+        this.$delete(this.audioPreviewLoadingMap, fileTreeId)
+        this.$delete(this.videoPreviewLoadingMap, fileTreeId)
+      })
+    },
+    normalizePreviewUrl(url) {
+      if (!url) return ''
+      if (/^https?:\/\//i.test(url)) return url
+      const base = process.env.VUE_APP_BASE_API || ''
+      return base + url
     },
     initTypePieChart() {
       if (!this.$refs.typePieChart) return
@@ -712,6 +742,7 @@ export default {
     resetAudioPreviewState() {
       this.audioDuration = 0
       this.audioCurrentTime = 0
+      this.audioLastTimeUpdateAt = 0
       this.audioPreviewError = ''
     },
     ensureAudioBlobType(blob, ext) {
@@ -753,6 +784,9 @@ export default {
       this.audioPreviewError = this.audioDuration > 0 ? '' : '未能读取音频时长'
     },
     handleAudioTimeUpdate(event) {
+      const now = Date.now()
+      if (now - this.audioLastTimeUpdateAt < 500) return
+      this.audioLastTimeUpdateAt = now
       const audio = event && event.target
       this.audioCurrentTime = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : 0
     },
@@ -840,7 +874,7 @@ export default {
 
     // 在文件树查找节点
     findFileTreeNode(nodes, fileTreeId) {
-      if (this.fileNodeMap && this.fileNodeMap[fileTreeId]) return this.fileNodeMap[fileTreeId]
+      if (this._fileNodeMap && this._fileNodeMap.has(fileTreeId)) return this._fileNodeMap.get(fileTreeId)
       if (!nodes) return null
       for (const node of nodes) {
         if (node.id === fileTreeId) return node
